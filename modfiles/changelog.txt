@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.31
+Date: 02. 12. 2026
+  Changes:
+    - Bumped the required Factorio version to 2.1.25 (from Factory Planner)
+  Bugfixes:
+    - Fixed a crash when pipetting an agricultural tower (from Factory Planner, #957)
+---------------------------------------------------------------------------------------------------
 Version: 2.1.30
 Date: 02. 12. 2026
   Changes:
