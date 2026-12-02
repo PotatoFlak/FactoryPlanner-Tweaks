@@ -4,7 +4,7 @@ Factory Planner Tweaks is a mod for the game [Factorio](https://www.factorio.com
 
 ## License
 
-This mod is licensed under [MIT](https://en.wikipedia.org/wiki/Public_domain)
+This mod is licensed under [MIT](https://opensource.org/licenses/MIT)
 
 ## Notes
 
