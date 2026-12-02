@@ -1,11 +1,14 @@
 {
-    "name": "factoryplanner",
-    "version": "2.1.22",
-    "title": "Factory Planner",
-    "author": "Therenas",
+    "name": "factoryplanner-tweaks",
+    "version": "2.1.30",
+    "title": "Factory Planner Tweaks",
+    "author": "Reprobate",
     "factorio_version": "2.1",
     "dependencies": [
         "base >= 2.1.22",
-        "(?) pypostprocessing"
-    ]
+        "(?) pypostprocessing",
+        "! factoryplanner",
+        "? informatron"
+    ],
+    "description": "Fork of Factory Planner by Therenas.\n\nChanges:\n- Subfloors open and close in place as indented trees with dropdowns\n- Build full chain: every ingredient, optionally down to raw resources, with recipes chosen for your planet\n- Switch recipe and Build whole factory options\n- Merge or split shared productions (the same resource made in several places)\n- Many new preference options\n- Informatron guide included\n\nReplaces Factory Planner, not compatible with the original."
 }

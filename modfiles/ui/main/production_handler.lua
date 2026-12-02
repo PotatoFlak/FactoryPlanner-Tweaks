@@ -1,4 +1,5 @@
 local Floor = require("backend.data.Floor")
+local Line = require("backend.data.Line")
 local Beacon = require("backend.data.Beacon")
 local SimpleItem = require("backend.data.SimpleItem")
 
@@ -45,6 +46,40 @@ local function convert_line_to_subfloor(line)
 end
 
 
+-- ** [Factory Planner Tweaks] TREE EDITING **
+
+-- Copies a row (and its subfloor) right below itself
+---@param player LuaPlayer
+---@param line LineObject
+local function duplicate_line(player, line)
+    local packed = line:pack(true)
+    local clone = (line.class == "Floor") and Floor.unpack(packed) or Line.unpack(packed)  ---@as LineObject
+    clone:validate(player)
+    line.parent:insert(clone, line, "next")
+end
+
+-- [Factory Planner Tweaks] With dropdowns, subfloors aren't entered, so recipes added from an item on
+-- a row go into that row's own floor (or into the subfloor itself for a collapsed subfloor row)
+---@param player LuaPlayer
+---@param line LineObject
+---@return ObjectID?
+local function dropdown_target_floor_id(player, line)
+    if not lib.globals.preferences(player).fold_out_subfloors then return nil end
+    local floor = (line.class == "Floor") and line or line.parent
+    return floor.id
+end
+
+-- [Factory Planner Tweaks] Where 'Add recipe to subfloor' puts the new recipe: into the subfloor this row
+-- represents, or, for a plain recipe row, into a new subfloor wrapped around it once a recipe is picked
+---@param line LineObject
+---@return ObjectID? add_to_floor_id
+---@return ObjectID? wrap_line_id
+local function subfloor_target(line)
+    if line.class == "Floor" then return line.id, nil end
+    if line.parent.level > 1 and line.previous == nil then return line.parent.id, nil end  -- defining line
+    return nil, line.id
+end
+
 -- Handles any line recipe, with or without subfloor
 ---@param player LuaPlayer
 ---@param tags ActOnLineObjectRecipe
@@ -53,7 +88,12 @@ local function handle_line_recipe_click(player, tags, action)
     local line = OBJECT_INDEX[tags.line_id]  ---@as Line
     local relevant_line = (line.class == "Floor") and line.first or line
 
-    if action == "open_subfloor" then
+    if action == "toggle_dropdown" then
+        local floor = line  ---@as Floor
+        lib.globals.set_subfloor_expanded(player, floor, not lib.globals.is_subfloor_expanded(player, floor))
+        lib.gui.run_refresh(player, "production_table")
+
+    elseif action == "open_subfloor" or action == "enter_subfloor" then
         local new_context = line  ---@as LineObject
         if line.class == "Line" then
             new_context = convert_line_to_subfloor(line)
@@ -61,6 +101,30 @@ local function handle_line_recipe_click(player, tags, action)
         end
 
         lib.context.set(player, new_context--[[@as ContextObject]])
+        lib.gui.run_refresh(player, "production")
+
+    elseif action == "move_into_subfloor" or action == "move_out_of_subfloor" then
+        local success = (action == "move_into_subfloor") and lib.tree.indent(player, line) or lib.tree.outdent(line)
+        if success then
+            solver.update(player)
+            lib.gui.run_refresh(player, "production")
+        end
+
+    elseif action == "build_full_chain" then
+        lib.chain.request(player, {mode="line", line_id=line.id})
+
+    elseif action == "switch_recipe" then
+        lib.gui.open_dialog(player, {dialog="switch_recipe", modal_data={line_id=line.id}})
+
+    elseif action == "merge_duplicates" then
+        lib.tree.merge_floor(player, line--[[@as Floor]])
+
+    elseif action == "split_to_users" then
+        lib.tree.split(player, line)
+
+    elseif action == "duplicate" then
+        duplicate_line(player, line)
+        solver.update(player, nil, true)
         lib.gui.run_refresh(player, "production")
 
     elseif action == "copy" then
@@ -261,9 +325,12 @@ local function handle_item_click(player, tags, action)
         solver.update(player)
         lib.gui.run_refresh(player, "production")
 
-    elseif action == "add_producing_recipe" or action == "add_consuming_recipe" or action == "add_recipe_below" then
+    elseif action == "add_producing_recipe" or action == "add_consuming_recipe" or action == "add_recipe_below"
+            or action == "add_recipe_to_subfloor" then
         local production_type = tags.flags.consume and "consume" or "produce"
         local add_after_line_id = (action == "add_recipe_below") and line.id or nil
+        local add_to_floor_id, wrap_line_id = dropdown_target_floor_id(player, line), nil
+        if action == "add_recipe_to_subfloor" then add_to_floor_id, wrap_line_id = subfloor_target(line) end
 
         local proto, recipe_id = item.proto, nil
         if production_type == "produce" and proto.type == "fluid" and line.class == "Line" then
@@ -275,7 +342,11 @@ local function handle_item_click(player, tags, action)
 
         lib.gui.open_dialog(player, {dialog="recipe", modal_data={recipe_id=recipe_id,
             add_after_line_id=add_after_line_id, production_type=production_type,
+            add_to_floor_id=add_to_floor_id, wrap_line_id=wrap_line_id,
             category_id=proto.category_id, product_id=proto.id}})
+
+    elseif action == "build_full_chain" then
+        lib.chain.request(player, lib.chain.item_request(line, item.proto))
 
     elseif action == "adjust_weight" then
         local proto = item.proto
@@ -320,8 +391,10 @@ local function handle_fuel_click(player, tags, action)
     local fuel = OBJECT_INDEX[tags.fuel_id]  ---@as Fuel
     local line = fuel.parent.parent
 
-    if action == "add_producing_recipe" or action == "add_recipe_below" then
+    if action == "add_producing_recipe" or action == "add_recipe_below" or action == "add_recipe_to_subfloor" then
         local add_after_line_id = (action == "add_recipe_below") and line.id or nil
+        local add_to_floor_id, wrap_line_id = dropdown_target_floor_id(player, line), nil
+        if action == "add_recipe_to_subfloor" then add_to_floor_id, wrap_line_id = subfloor_target(line) end
 
         local proto = prototyper.util.find("items", fuel.proto.name, fuel.proto.type)
         if fuel.proto.type == "fluid" then
@@ -331,6 +404,7 @@ local function handle_fuel_click(player, tags, action)
 
         lib.gui.open_dialog(player, {dialog="recipe", modal_data={fuel_id=fuel.id,
             add_after_line_id=add_after_line_id, production_type="produce",
+            add_to_floor_id=add_to_floor_id, wrap_line_id=wrap_line_id,
             category_id=proto.category_id, product_id=proto.id}})
 
     elseif action == "adjust_weight" then
@@ -369,6 +443,27 @@ local listeners = {}  ---@type ListenerDefinitions
 ---@return boolean
 local function is_regular_recipe(flags)
     return not flags.defining_recipe
+end
+
+-- [Factory Planner Tweaks] With dropdowns enabled, left-clicking a subfloor toggles its dropdown
+---@param flags GUIActionFlags
+---@return boolean?
+local function is_dropdown_subfloor(flags)
+    return flags.subfloor and flags.dropdown
+end
+
+-- With dropdowns enabled, left-click never navigates; opening a subfloor moves to the context menu
+---@param flags GUIActionFlags
+---@return boolean?
+local function opens_subfloor_on_click(flags)
+    return is_regular_recipe(flags) and not flags.dropdown
+end
+
+-- [Factory Planner Tweaks] With dropdowns, a subfloor is opened from the menu instead of by left-click
+---@param flags GUIActionFlags
+---@return boolean?
+local function opens_subfloor_from_menu(flags)
+    return is_regular_recipe(flags) and flags.dropdown
 end
 
 ---@param flags GUIActionFlags
@@ -448,7 +543,18 @@ listeners.gui = {
         {
             name = "act_on_line_recipe",
             actions_table = {
-                open_subfloor = {shortcut="left", core=true, show=is_regular_recipe, enable=can_open_subfloor},
+                -- [Factory Planner Tweaks] Actions without a shortcut first, by likely intent, then the shortcut ones
+                switch_recipe = {show=function(flags) return flags.can_switch end, enable=lib.actions.can_edit_factory},
+                build_full_chain = {show=is_regular_recipe, enable=lib.actions.can_edit_factory},
+                merge_duplicates = {show=function(flags) return flags.subfloor and is_regular_recipe(flags) end,
+                    enable=lib.actions.can_edit_factory},
+                split_to_users = {show=function(flags) return flags.can_split end, enable=lib.actions.can_edit_factory},
+                duplicate = {show=is_regular_recipe, enable=lib.actions.can_edit_factory},
+                enter_subfloor = {show=opens_subfloor_from_menu, enable=can_open_subfloor},
+                open_subfloor = {shortcut="left", core=true, show=opens_subfloor_on_click, enable=can_open_subfloor},
+                toggle_dropdown = {shortcut="left", core=true, show=is_dropdown_subfloor},
+                move_into_subfloor = {show=function(flags) return flags.can_indent end, enable=lib.actions.can_edit_factory},
+                move_out_of_subfloor = {show=function(flags) return flags.can_outdent end, enable=lib.actions.can_edit_factory},
                 toggle = {shortcut="control-left", enable=lib.actions.can_edit_factory},
                 delete = {input="delete", enable=can_delete_recipe},
                 copy = {shortcut="shift-right"},
@@ -511,6 +617,10 @@ listeners.gui = {
                 add_consuming_recipe = {shortcut="left", core=true, enable=lib.actions.can_add_recipe,
                     show=function(flags) return flags.consume and show_add_item_recipe(flags) end},
                 add_recipe_below = {show=show_add_item_recipe, enable=lib.actions.can_add_recipe},
+                add_recipe_to_subfloor = {enable=lib.actions.can_add_recipe,
+                    show=function(flags) return flags.dropdown and not flags.consume and show_add_item_recipe(flags) end},
+                build_full_chain = {enable=lib.actions.can_add_recipe,
+                    show=function(flags) return not flags.consume and not flags.entity and not flags.catalyst end},
                 edit_temperature = {shortcut="control-left", core=true, show=show_item_temperature, enable=lib.actions.can_edit_temperature},
                 adjust_weight = {show=lib.actions.show_adjust_weight, enable=lib.actions.can_adjust_weight},
                 prioritize = {show=show_prioritize_item, enable=lib.actions.can_edit_factory},
@@ -527,6 +637,7 @@ listeners.gui = {
             actions_table = {
                 add_producing_recipe = {shortcut="left", core=true, enable=lib.actions.can_add_recipe},
                 add_recipe_below = {enable=lib.actions.can_add_recipe},
+                add_recipe_to_subfloor = {enable=lib.actions.can_add_recipe, show=function(flags) return flags.dropdown end},
                 edit_temperature = {shortcut="control-left", core=true, show=is_fluid, enable=lib.actions.can_edit_temperature},
                 edit_fuel = {enable=lib.actions.can_edit_factory},
                 adjust_weight = {show=lib.actions.show_adjust_weight, enable=lib.actions.can_adjust_weight},
@@ -564,9 +675,26 @@ listeners.gui = {
     }
 }  ---@as GUIListenerDefinition
 
+-- [Factory Planner Tweaks] Right/Left with a held row moves it into the row above or out of its subfloor
+---@param player LuaPlayer
+---@param event PlayerEventData
+local function shift_held_line_level(player, event)
+    if not main_dialog.is_in_focus(player) then return end
+    local line = lib.gui.held_object(player, "production_table")  ---@as LineObject?
+    if not line then return end
+
+    local success = (event.input_name == "fp_move_into_subfloor") and lib.tree.indent(player, line) or lib.tree.outdent(line)
+    if success then
+        solver.update(player)
+        lib.gui.run_refresh(player, "production")
+    end
+end
+
 listeners.player = {
     fp_move_up = move_held_line,
-    fp_move_down = move_held_line
+    fp_move_down = move_held_line,
+    fp_move_into_subfloor = shift_held_line_level,  -- [Factory Planner Tweaks]
+    fp_move_out_of_subfloor = shift_held_line_level
 }
 
 return { listeners }

@@ -26,6 +26,33 @@ llog = require("util.llog")
 
 require("ui.event_handler")
 
+commands.add_command("fpt-machines", {"fp.command_machines"}, function(command)
+    local player = game.get_player(command.player_index or 0)
+    if not player then return end
+    local filter = command.parameter and command.parameter:match("^%s*(.-)%s*$") or ""
+    local defaults_table = lib.globals.preferences(player).default_prototypes.machines
+    for category_id, category in ipairs(storage.prototypes.machines) do
+        if filter == "" or string.find(category.name, filter, 1, true) then
+            local default = defaults_table[category_id] or {}
+            local members, marked = {}, {}
+            for _, machine in ipairs(category.members) do table.insert(members, machine.name) end
+            for name, _ in pairs(default.candidates or {}) do table.insert(marked, name) end
+            local line = string.format("%s: default=%s user_set=%s marked=[%s] machines=[%s]", category.name,
+                default.proto and default.proto.name or "-", tostring(default.user_set), table.concat(marked, ","),
+                table.concat(members, ","))
+            player.print(line); log(line)
+        end
+    end
+end)
+
+commands.add_command("fpt-why", {"fp.command_why"}, function(command)
+    local player = game.get_player(command.player_index or 0)
+    if not player then return end
+    local name = command.parameter and command.parameter:match("^%s*(.-)%s*$") or ""
+    if name == "" then player.print("Usage: /fpt-why <item or fluid name>, e.g. /fpt-why sulfur"); return end
+    for _, line in ipairs(lib.chain.explain(player, name)) do player.print(line); log(line) end
+end)
+
 ---@alias PlayerIndex uint32
 ---@alias ForceIndex uint8
 ---@alias VersionString string

@@ -292,7 +292,7 @@ function Floor:clear_solver_cache(recurse_direction)
     self.linear_dependence_data = nil
     self.solver_result_cache = nil
 
-    if recurse_direction == "top" and self.parent.class == "Floor" then
+    if recurse_direction == "top" and self.parent and self.parent.class == "Floor" then
         self.parent--[[@as Floor]]:clear_solver_cache(recurse_direction)
     elseif recurse_direction == "bottom" then
         for floor in self:iterator({class="Floor"}) do

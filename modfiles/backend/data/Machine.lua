@@ -302,7 +302,7 @@ function Machine:reset(player)
     self:normalize_fuel(player)
 
     self.module_set:clear()
-    local machine_default = defaults.get(player, "machines", self.proto.combined_category)
+    local machine_default = defaults.get_effective(player, "machines", self.proto.combined_category)
     if machine_default.modules then self.module_set:ingest_default(machine_default.modules) end
 end
 

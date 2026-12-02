@@ -7,6 +7,7 @@ local event_listener_names = {
     "ui.dialogs.beacon_dialog", "ui.dialogs.machine_dialog", "ui.dialogs.picker_dialog",
     "ui.dialogs.porter_dialog", "ui.dialogs.preferences_dialog", "ui.dialogs.recipe_dialog",
     "ui.dialogs.factory_dialog", "ui.dialogs.utility_dialog", "ui.dialogs.item_dialog",
+    "ui.dialogs.chain_dialog", "ui.dialogs.switch_dialog", "ui.informatron",
     "ui.main.title_bar", "ui.main.district_list", "ui.main.factory_list", "ui.main.production_bar",
     "ui.main.districts_box", "ui.main.item_boxes", "ui.main.production_box", "ui.main.production_table",
     "ui.main.production_handler", "ui.main.solver_bar"
@@ -309,6 +310,13 @@ local player_events = {
     "fp_navigate_forward",
     "fp_move_up",
     "fp_move_down",
+    "fp_move_into_subfloor",
+    "fp_move_out_of_subfloor",
+    "fp_toggle_highlight_items",
+    "fp_graph_pan_left",
+    "fp_graph_pan_right",
+    "fp_graph_zoom_in",
+    "fp_graph_zoom_out",
     "fp_toggle_fold_out_subfloors",
     "fp_confirm_dialog",
     "fp_confirm_gui",
@@ -390,7 +398,9 @@ local function handle_player_event(event)
     end
 
     if event.input_name then  -- only for keyboard shortcut events
-        if event_name ~= "fp_move_up" and event_name ~= "fp_move_down" then
+        local keeps_held = {fp_move_up=true, fp_move_down=true, fp_move_into_subfloor=true,
+            fp_move_out_of_subfloor=true, fp_graph_pan_left=true, fp_graph_pan_right=true}
+        if not keeps_held[event_name] then
             drop_held_object(player, lib.globals.ui_state(player).held_object_id)
         end
         if lib.context.record(player) then lib.gui.run_refresh(player, "title_bar") end

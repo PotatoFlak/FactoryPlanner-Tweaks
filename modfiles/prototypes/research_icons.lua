@@ -6,7 +6,7 @@
 -- pypostprocessing dependency ordering it after py's; a time introduced after this
 -- point falls back to the unbadged flask.
 
-local SHEET = "__factoryplanner__/graphics/glyphs.png"
+local SHEET = "__factoryplanner-tweaks__/graphics/glyphs.png"
 local CELL_WIDTH = 80
 -- Cropped to the ink's own rows, so the cells' transparent padding doesn't count
 -- towards the layer bounds and shrink the base icon

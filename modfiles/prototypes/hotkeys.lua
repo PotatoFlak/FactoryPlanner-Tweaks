@@ -34,3 +34,13 @@ add_hotkey("put_into_combinator", "C", nil, "none", nil)
 add_hotkey("pipette", "", nil, "none", "pipette")
 add_hotkey("move_up", "UP", nil, "none", nil)
 add_hotkey("move_down", "DOWN", nil, "none", nil)
+-- [Factory Planner Tweaks] Move a held recipe into the subfloor above / out of its subfloor
+add_hotkey("move_into_subfloor", "RIGHT", nil, "none", nil)
+add_hotkey("move_out_of_subfloor", "LEFT", nil, "none", nil)
+-- [Factory Planner Tweaks] Toggle item highlighting
+add_hotkey("toggle_highlight_items", "H", nil, "none", nil)
+-- [Factory Planner Tweaks] Graph navigation (experimental graph view)
+add_hotkey("graph_pan_left", "LEFT", nil, "none", nil)
+add_hotkey("graph_pan_right", "RIGHT", nil, "none", nil)
+add_hotkey("graph_zoom_in", "SHIFT + UP", nil, "none", nil)
+add_hotkey("graph_zoom_out", "SHIFT + DOWN", nil, "none", nil)

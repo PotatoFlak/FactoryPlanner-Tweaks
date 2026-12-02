@@ -101,12 +101,16 @@ local function build_items_flow(player, parent, district)
     items_flow.add{type="empty-widget", style="fflib_horizontal_pusher"}
 
     local tooltips = lib.globals.ui_state(player).tooltips
+    -- [Factory Planner Tweaks] Styles follow the Display preferences; simplified colours leave these grey
     local color_map = {
-        production = {half="fflib_slot_button_cyan", full="fflib_slot_button_blue"},
-        consumption = {half="fflib_slot_button_yellow", full="fflib_slot_button_red"}
+        production = {half=lib.slot_style(player, "district_production_partial"),
+            full=lib.slot_style(player, "district_production")},
+        consumption = {half=lib.slot_style(player, "district_consumption_partial"),
+            full=lib.slot_style(player, "district_consumption")}
     }
 
     for item in district.item_set:iterator() do
+        if item.overall ~= "production" and lib.hides_power(player, item.proto) then goto skip_item end  -- [Factory Planner Tweaks]
         local relevant_table = (item.overall == "production") and prod_table or ingr_table
         local total_amount = item[item.overall].amount
 
@@ -150,6 +154,7 @@ local function build_items_flow(player, parent, district)
             style=style, sprite=item.proto.sprite, tags=tags, raise_hover_events=true,
             mouse_button_filter={"left-and-right"}}
         tooltips.districts_box[button.index] = tooltip
+        ::skip_item::
     end
 
     local max_count = math.max(#prod_table.children, #ingr_table.children)

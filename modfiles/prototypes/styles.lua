@@ -80,7 +80,7 @@ styles["fp_frame_semitransparent"] = {
     graphical_set = {
         base = {
             type = "composition",
-            filename = "__factoryplanner__/graphics/semitransparent_pixel.png",
+            filename = "__factoryplanner-tweaks__/graphics/semitransparent_pixel.png",
             corner_size = 1,
             position = {0, 0}
         }
@@ -102,6 +102,76 @@ styles["fp_table_production"] = {
         size = 1
     }
 }
+
+-- [Factory Planner Tweaks] With dropdowns, rows are shaded by subfloor depth instead of striped:
+-- an unstriped table without spacing, and one cell frame style per depth, a step lighter each level
+styles["fp_table_production_shaded"] = {
+    type = "table_style",
+    horizontal_spacing = 0,
+    vertical_spacing = 0
+}
+
+for depth = 0, 5 do
+    styles["fp_frame_depth_" .. depth] = {
+        type = "frame_style",
+        padding = 0,
+        horizontally_stretchable = "on",
+        vertically_stretchable = "on",
+        graphical_set = {
+            base = {filename = "__factoryplanner-tweaks__/graphics/depth_shades.png", position = {depth, 0}, size = 1}
+        }
+    }
+end
+
+-- [Factory Planner Tweaks] Display preferences. Open subfloor frames: one style per combination of drawn edges
+-- (1 left, 2 right, 4 top, 8 bottom), nested once per enclosing subfloor inside each production table cell.
+local EDGES = "__factoryplanner-tweaks__/graphics/edges.png"
+local function edge_piece(x, y, width, height) return {filename=EDGES, position={x, y}, size={width, height}} end
+local CLEAR, LINE, LIT = edge_piece(3, 0, 1, 1), edge_piece(0, 0, 1, 1), edge_piece(2, 0, 1, 1)
+local STACKED = edge_piece(1, 0, 1, 5)  -- two lines under a collapsed subfloor, like a stack of rows
+for code = 0, 15 do
+    local left, right, top, bottom = (code % 2 == 1), (code % 4 >= 2), (code % 8 >= 4), (code >= 8)
+    local base = {center=CLEAR}
+    if left then base.left = LINE end
+    if right then base.right = LINE end
+    if top then base.top = LINE end
+    if bottom then base.bottom = LINE end
+    if left and top then base.left_top = LINE end
+    if right and top then base.right_top = LINE end
+    if left and bottom then base.left_bottom = LINE end
+    if right and bottom then base.right_bottom = LINE end
+    styles["fp_frame_enclose_" .. code] = {
+        type = "frame_style",
+        top_padding = top and 2 or 0, bottom_padding = bottom and 2 or 0,
+        left_padding = left and 8 or 0, right_padding = right and 6 or 0,
+        horizontally_stretchable = "on",
+        vertically_stretchable = "on",
+        graphical_set = {base = base}
+    }
+end
+-- The layer the row spotlight lights up. It carries no runtime style changes, so switching its style
+-- doesn't reset any padding, width or alignment
+for _, lit in pairs{false, true} do
+    styles["fp_frame_light" .. ((lit) and "_lit" or "")] = {
+        type = "frame_style",
+        padding = 0,
+        horizontally_stretchable = "on",
+        vertically_stretchable = "on",
+        graphical_set = {base = {center=(lit) and LIT or CLEAR}}
+    }
+end
+
+-- The padded frame around a cell's content; stacked for collapsed subfloors, lit while the spotlight is on it
+for _, variant in pairs{{"", false, false}, {"_lit", false, true}, {"_stacked", true, false}, {"_stacked_lit", true, true}} do
+    local name, stacked, lit = variant[1], variant[2], variant[3]
+    styles["fp_frame_cell" .. name] = {
+        type = "frame_style",
+        padding = 0, top_padding = 2, bottom_padding = stacked and 7 or 2, left_padding = 6, right_padding = 6,
+        horizontally_stretchable = "on",
+        vertically_stretchable = "on",
+        graphical_set = {base = {center=(lit) and LIT or CLEAR, bottom=(stacked) and STACKED or nil}}
+    }
+end
 
 styles["fp_drop-down_slim"] = {
     type = "dropdown_style",

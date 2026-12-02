@@ -753,6 +753,9 @@ function solver.update(player, factory, flush_cache)
     if flush_cache then
         factory.top_floor:clear_solver_cache("bottom")
     else
+        -- [Factory Planner Tweaks] With subfloor dropdowns, lines on nested floors can be edited from the
+        -- floor in context, so its subfloors need a cache clear as well
+        if lib.globals.preferences(player).fold_out_subfloors then floor:clear_solver_cache("bottom") end
         floor:clear_solver_cache("top")
     end
 
@@ -791,6 +794,9 @@ function solver.update(player, factory, flush_cache)
 
     solve_floor(factory.top_floor.id)
     update_factory(factory_data, result_map)
+
+    -- [Factory Planner Tweaks] New lines with several marked machines pick one now that amounts are known
+    if defaults.pick_flagged_machines(player, factory) then solver.update(player, factory, true) end
 end
 
 

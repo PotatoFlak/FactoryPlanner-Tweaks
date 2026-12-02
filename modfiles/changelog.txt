@@ -1,14 +1,116 @@
 ---------------------------------------------------------------------------------------------------
-Version: 0.00.00
-Date: 00. 00. 0000
-  Features:
+Version: 2.1.30
+Date: 02. 12. 2026
   Changes:
+    - [Factory Planner Tweaks] The compact view follows the Display preferences like the main view: tree lines in front of the recipes, totals only on collapsed subfloors with the number of recipes inside, stacked collapsed subfloors, related rows lighting up and the arrow to the rows that make an item. Items stay on one line instead of wrapping (widen the compact dialog in the preferences if needed)
+---------------------------------------------------------------------------------------------------
+Version: 2.1.29
+Date: 01. 12. 2026
+  Features:
+    - [Factory Planner Tweaks] New Display tab in the preferences; display options from the Tweaks box moved there. All new options start on except the colourblind palette
+    - [Factory Planner Tweaks] Hide power consumption: hides electric, heat and heating power from the Ingredients box, the rows' Ingredients column and the districts overview. Power is still calculated
+    - [Factory Planner Tweaks] Simplified colours: green target, yellow warning, red problem, blue set by hand; everything else grey
+    - [Factory Planner Tweaks] Colourblind-safe colours (off by default): targets blue, values set by hand purple
+    - [Factory Planner Tweaks] Numbers show the state: unmet targets show the missing amount as a negative number, switched-off ones no number
+    - [Factory Planner Tweaks] Hide amounts below a rate (default 0.01/s) and hide empty beacon and Σ columns
+    - [Factory Planner Tweaks] Σ only on collapsed rows: a collapsed subfloor shows the machines of the whole subfloor in the machine column, and the separate Σ column goes away
+    - [Factory Planner Tweaks] Lines beside open subfloors: tree lines in the Recipe column, one per level (replace depth shading) and stacked collapsed subfloors with a count of hidden recipes
+    - [Factory Planner Tweaks] With item highlighting (H): related rows light up, and hovering an ingredient shows an arrow on the rows that make it
+    - [Factory Planner Tweaks] Factory list shows each factory's first product and rate
+    - [Factory Planner Tweaks] Item highlighting (H) is now on by default, and switched on once for existing players
+---------------------------------------------------------------------------------------------------
+Version: 2.1.28
+Date: 25. 11. 2026
+  Changes:
+    - [Factory Planner Tweaks] Removed the Tweaks solver; factories using it switch to Sequential
+    - [Factory Planner Tweaks] Removed the Supply box and 'Send to supply'; supply items in existing factories are dropped. Factory ingredients (top right box) still aren't built by Build full chain
+    - [Factory Planner Tweaks] Removed the Surplus column (main and compact view); the Products column shows Factory Planner's usual green and plain amounts again
+    - [Factory Planner Tweaks] Removed 'Find uses'; Factory Planner's own 'Add recipe to consume' on an item does the same
+    - [Factory Planner Tweaks] Preferences are split into tabs: General (as before) and Build full chain, which holds all of the full chain options
+---------------------------------------------------------------------------------------------------
+Version: 2.1.27
+Date: 19. 11. 2026
+  Features:
+    - [Factory Planner Tweaks] Added a Supply box next to the ingredients, and hover explanations for all three boxes: items you have available cover demand without forcing their use. Shows the amount left over, or the shortfall in yellow (also listed under ingredients); ingredients covered by supply are blue in the production table. Build full chain builds only the shortfall. With the Simplex solver, supply is set aside (greyed out, kept) since Simplex already treats ingredients as a limit; the box tooltips explain what each box does per solver
+    - [Factory Planner Tweaks] Informatron guide: added a Supply section
+    - [Factory Planner Tweaks] Added the Tweaks solver (fourth solver button, whole factory): machine counts are whole, rows make only what's used, and the spare capacity of the whole machines shows as surplus (demand anywhere in the factory uses it before any row adds machines); boxes become Products, Supply and Surplus; Build full chain adds what the factory doesn't make to Supply at the amount needed then (raised, never lowered, not updated afterwards); supply covers nested rows; demand below the row that makes it is still met, so row order doesn't change the result
+    - [Factory Planner Tweaks] Production table: new Surplus column after Products, showing what each row makes that nothing uses (and, with the Tweaks solver, the spare capacity of its whole machines; subfloor rows add up what's inside); the Products column now shows only the part that is used, and its header tooltip explains green (toward the factory's products) and plain (used by another row); the compact view has the same Surplus column
+    - [Factory Planner Tweaks] Surplus box: Find uses is the first entry of the right-click menu
+    - [Factory Planner Tweaks] Added 'Send to supply' to the right-click menu of surplus products: copies the surplus amount once into the Supply box of another factory in the district, or of a new factory
+    - [Factory Planner Tweaks] Added 'Find uses' to the right-click menu of surplus products and supply items: an item picker showing what the surplus can make, directly or one step further (sulfur → sulfuric acid → batteries, route in the tooltip), with the amount prefilled; picking adds it as a product
+    - [Factory Planner Tweaks] Machine and beacon dialogs: on a subfloor's defining recipe, 'Apply to the rows below' copies the modules or the beacon to every recipe in that subfloor
+    - [Factory Planner Tweaks] Added the 'Full chain picks recipes by fewest buildings' preference: where an item has several recipes, picks the one needing the fewest buildings instead of the fewest raw resources
+  Changes:
+    - [Factory Planner Tweaks] Internal: the Tweaks code is commented and tidied (chain building, tree editing and supply/surplus helpers are now separate files); no change in behaviour
+    - [Factory Planner Tweaks] 'Switch recipe' now works on every recipe row, not only rows Build full chain added; the rows below are rebuilt for the new recipe
   Bugfixes:
-
+    - [Factory Planner Tweaks] Build full chain removes the rows it added that end up running no machines (the factory already has the item, e.g. as another row's surplus)
+    - [Factory Planner Tweaks] Preferred machines: a machine marked for only some of the recipe types it can make shows yellow, and clicking it marks it for all of them (before, the click unmarked it)
+    - [Factory Planner Tweaks] Machines marked in Preferred machines now always win over the stored default for new recipes
+    - [Factory Planner Tweaks] Build full chain and Build whole factory no longer build items set as factory ingredients (top right box); Build whole factory only builds the products
+---------------------------------------------------------------------------------------------------
+Version: 2.1.26
+Date: 18. 11. 2026
+  Features:
+    - [Factory Planner Tweaks] Build full chain picks the most efficient recipe where an item has several: no byproducts the factory doesn't use, researched first, then the fewest raw resources. Barrel emptying is never used, and only recipes that work on the district's planet are considered
+    - [Factory Planner Tweaks] Added 'Switch recipe' to the right-click menu of rows Build full chain added: pick another recipe and the chain below is rebuilt for it. Recycling recipes are left out unless nothing else makes the item
+    - [Factory Planner Tweaks] Added 'Build whole factory' (leftmost production header button and product right-click): builds full chains for every product at once, sharing lines between them. Replaces the top floor unless the new preference says to keep it
+    - [Factory Planner Tweaks] Added 'Preferred machines' to the preferences (below Preferred belt): mark one or more machines per group. With several marked, a new recipe gets the one needing the fewest buildings, then the least power
+    - [Factory Planner Tweaks] Added the /fpt-why <item> console command: lists the recipes Build full chain considers for an item, why some are excluded, and their raw cost
+  Changes:
+    - [Factory Planner Tweaks] Informatron guide images updated, and sections added for Switch recipe, Build whole factory and Preferred machines
+  Bugfixes:
+    - [Factory Planner Tweaks] Fixed a crash when moving the last row out of a subfloor with Left
+    - [Factory Planner Tweaks] Build full chain now builds fluid ingredients (water, crude oil, petroleum gas and so on); before, it left them as loose ingredients
+    - [Factory Planner Tweaks] Subfloors added by Build full chain now start closed when 'Subfloor dropdowns start' is set to closed
+---------------------------------------------------------------------------------------------------
+Version: 2.1.25
+Date: 17. 11. 2026
+  Features:
+    - [Factory Planner Tweaks] Added an in-game guide for Informatron (optional): one collapsible section per feature with an image and explanation
+---------------------------------------------------------------------------------------------------
+Version: 2.1.24
+Date: 17. 11. 2026
+  Features:
+    - [Factory Planner Tweaks] Added 'Split into each user' to the recipe right-click menu: the reverse of merging, gives every recipe using the row its own copy inside its branch
+    - [Factory Planner Tweaks] Added 'Merge duplicates below' to the right-click menu of subfloors: merges only within that subfloor
+    - [Factory Planner Tweaks] Added a split button next to the merge button: splits every shared recipe on the current floor into each user
+    - [Factory Planner Tweaks] Collapsed subfloor rows show the visible recipe's own machine (editable, with modules and beacons, like a plain row); the Σ of the machines nested below it moves to its own column after the beacons (compact view: right of machine and beacon)
+    - [Factory Planner Tweaks] Merge and split keep rows in solver order: a row always stays above the rows that supply it
+    - [Factory Planner Tweaks] Recipe right-click menu lists actions without a shortcut first (Build full chain, Merge, Split, Duplicate, Open subfloor), then the ones with shortcuts
+---------------------------------------------------------------------------------------------------
+Version: 2.1.23
+Date: 17. 11. 2026
+  Features:
+    - [Factory Planner Tweaks] Merging shared ingredients also combines them with matching recipes already in the factory
+    - [Factory Planner Tweaks] Added a merge button to the production header: combines every recipe that appears more than once on the current floor into one line
 ---------------------------------------------------------------------------------------------------
 Version: 2.1.22
 Date: 10. 11. 2026
   Features:
+    - [Factory Planner Tweaks] Subfloors in the production table are now collapsible dropdowns
+    - [Factory Planner Tweaks] The fold out subfloors button (Shift+F) turns subfloor dropdowns on or off
+    - [Factory Planner Tweaks] The compact view also shows subfloors as collapsible dropdowns
+    - [Factory Planner Tweaks] An expanded subfloor's row shows its defining recipe, removing the duplicate row
+    - [Factory Planner Tweaks] Collapsed subfloor rows show Σ next to the total machine count, in both views
+    - [Factory Planner Tweaks] Right-click a dropdown arrow to expand or collapse all nested subfloors
+    - [Factory Planner Tweaks] Rows are shaded by subfloor depth while dropdowns are enabled, a step lighter per level, in both views
+    - [Factory Planner Tweaks] Dropdowns are tied to the fold out subfloors button; with it off, subfloors behave as in Factory Planner
+    - [Factory Planner Tweaks] With dropdowns enabled, left-clicking a subfloor recipe toggles its dropdown, and left-clicking other recipes does nothing (open or create subfloors via right-click)
+    - [Factory Planner Tweaks] Fixed values showing 0 after editing lines on folded out subfloors (stale solver cache)
+    - [Factory Planner Tweaks] Dropdown states persist across mod updates
+    - [Factory Planner Tweaks] With dropdowns, recipes added from a row's item go into that row's subfloor
+    - [Factory Planner Tweaks] Added 'Add recipe to subfloor' to the right-click menu of ingredients and fuels while dropdowns are enabled
+    - [Factory Planner Tweaks] Added the 'Pick machines by research' preference: new recipes use the fastest researched machine
+    - [Factory Planner Tweaks] The machine dialog's current default tooltip shows the automatic pick when it applies
+    - [Factory Planner Tweaks] Added an experimental graph view (Preferences > Factory Planner Tweaks), showing the production chain on a 2D plane with a clickable recipe list beside it
+    - [Factory Planner Tweaks] Added 'Build full chain' to ingredients, recipes (all ingredients at once) and factory products: adds producing recipes as nested subfloors down to raw resources, stopping where several recipes are possible
+    - [Factory Planner Tweaks] 'Build full chain' asks whether to include raw resources and whether to merge shared ingredients (like plates) into one combined line; can be skipped through preferences
+    - [Factory Planner Tweaks] Move a held recipe into the subfloor above (Right) or out of its subfloor (Left); also in the recipe right-click menu
+    - [Factory Planner Tweaks] Added 'Duplicate' to the recipe right-click menu
+    - [Factory Planner Tweaks] Added a hotkey (H) to toggle item highlighting
+    - [Factory Planner Tweaks] New preferences box: dropdown start state, indent width, row shading on/off, rounded machine counts
+    - [Factory Planner Tweaks] 'Pick by research' also upgrades default modules and the default beacon
     - Implemented moving held district/factory/recipe using the up/down keys
     - Added a 'put into combinator' button to top level products
     - Enabled creating a factory by ingredient from District products

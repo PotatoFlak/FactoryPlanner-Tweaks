@@ -26,13 +26,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]]
 
-local data_util = {dark_red_button_tileset = "__factoryplanner__/graphics/flib/dark-red-button.png"}
+local data_util = {dark_red_button_tileset = "__factoryplanner-tweaks__/graphics/flib/dark-red-button.png"}
 
 local styles = data.raw["gui-style"].default
 
 -- SLOT BUTTON STYLES
 
-local slot_tileset = "__factoryplanner__/graphics/flib/slots.png"
+local slot_tileset = "__factoryplanner-tweaks__/graphics/flib/slots.png"
 
 local function gen_slot(x, y, default_offset)
   default_offset = default_offset or 0
@@ -301,7 +301,7 @@ styles.fflib_subheader_horizontal_line = {
   bottom_margin = -2,
   border = {
     border_width = 8,
-    horizontal_line = { filename = "__factoryplanner__/graphics/flib/subheader-line.png", size = { 1, 8 } },
+    horizontal_line = { filename = "__factoryplanner-tweaks__/graphics/flib/subheader-line.png", size = { 1, 8 } },
   },
 }
 
@@ -395,7 +395,7 @@ data:extend({
   {
     type = "sprite",
     name = "fflib_settings_black",
-    filename = "__factoryplanner__/graphics/flib/frame-action-icons.png",
+    filename = "__factoryplanner-tweaks__/graphics/flib/frame-action-icons.png",
     position = { 0, 32 },
     size = 32,
     flags = { "gui-icon" },

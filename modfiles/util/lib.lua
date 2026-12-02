@@ -14,7 +14,9 @@ local _lib = {
     availability = require("util.availability"),
     effects = require("util.effects"),
     temperature = require("util.temperature"),
-    preferences = require("util.preferences")
+    preferences = require("util.preferences"),
+    chain = require("util.chain"),  -- [Factory Planner Tweaks] Build full chain, switching recipes
+    tree = require("util.tree")  -- [Factory Planner Tweaks] merge, split, ordering, copying down a subfloor
 }
 
 
@@ -68,6 +70,37 @@ end
 ---@return boolean
 function _lib.is_special_power_item(name)
     return (name == "custom-electric-power" or name == "custom-heat-power" or name == "custom-heating-power")
+end
+
+-- [Factory Planner Tweaks] Slot button style for what a button means, following the Display preferences.
+-- Simplified colours keep four meanings: green target, yellow warning, red problem, blue set by hand.
+-- The colourblind palette swaps green for blue and blue for purple, away from red/green pairs.
+local full_styles = {target="green", warning="yellow", problem="red", manual="blue", special="blue",
+    catalyst="purple", no_temperature="orange", subfloor="blue", subfloor_warning="orange",
+    district_production="blue", district_production_partial="cyan",
+    district_consumption="red", district_consumption_partial="yellow"}
+local simple_styles = {target="green", warning="yellow", problem="red", manual="blue",
+    no_temperature="yellow", subfloor_warning="yellow"}
+---@param player LuaPlayer
+---@param meaning string
+---@return string style
+function _lib.slot_style(player, meaning)
+    local preferences = storage.players[player.index].preferences
+    local color = (preferences.simple_colours == false) and full_styles[meaning]
+        or simple_styles[meaning] or "default"
+    if preferences.colourblind_colours then
+        if color == "green" then color = "blue" elseif color == "blue" then color = "purple" end
+    end
+    return "fflib_slot_button_" .. color
+end
+
+-- [Factory Planner Tweaks] Whether this item is power consumption the player chose to hide (display only)
+---@param player LuaPlayer
+---@param proto FPItemPrototype
+---@return boolean
+function _lib.hides_power(player, proto)
+    return proto.type == "entity" and _lib.is_special_power_item(proto.name)
+        and storage.players[player.index].preferences.hide_power_consumption == true
 end
 
 

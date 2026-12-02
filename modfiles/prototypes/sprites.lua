@@ -3,7 +3,7 @@
 local function add_sprite(name, filename, size, mipmaps)
     data:extend{{
         type = "sprite", name = "fp_" .. name,
-        filename = "__factoryplanner__/graphics/" .. (filename or (name .. ".png")),
+        filename = "__factoryplanner-tweaks__/graphics/" .. (filename or (name .. ".png")),
         size = size, mipmap_count = mipmaps, flags = {"gui-icon"}
     }}
 end
@@ -21,6 +21,11 @@ add_sprite("arrow_left", nil, 32, 2)
 add_sprite("arrow_line_up", nil, 32, 2)
 add_sprite("arrow_line_bar_up", nil, 32, 2)
 add_sprite("pick_up", nil, 32, 1)
+add_sprite("graph_view", nil, 32, 1)  -- [Factory Planner Tweaks]
+add_sprite("locate", nil, 32, 1)  -- [Factory Planner Tweaks]
+add_sprite("merge_duplicates", nil, 32, 1)  -- [Factory Planner Tweaks]
+add_sprite("split_shared", nil, 32, 1)  -- [Factory Planner Tweaks]
+add_sprite("build_factory", nil, 32, 1)  -- [Factory Planner Tweaks]
 add_sprite("pin", nil, 32, 2)
 add_sprite("silo_rocket", nil, 120, 1)
 add_sprite("agriculture_square", nil, 120, 1)

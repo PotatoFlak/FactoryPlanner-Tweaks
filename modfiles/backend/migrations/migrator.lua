@@ -47,6 +47,8 @@ local migration_masterlist = {
     [35] = {version="2.1.17", migration=require("backend.migrations.migration_2_1_17")},
     [36] = {version="2.1.19", migration=require("backend.migrations.migration_2_1_19")},
     [37] = {version="2.1.20", migration=require("backend.migrations.migration_2_1_20")},
+    [38] = {version="2.1.28", migration=require("backend.migrations.migration_2_1_28")},  -- [Factory Planner Tweaks]
+    [39] = {version="2.1.29", migration=require("backend.migrations.migration_2_1_29")},  -- [Factory Planner Tweaks]
 }
 
 
@@ -71,7 +73,7 @@ end
 ---@param comparison_version VersionString?
 ---@return Migration[]?
 function migrator.determine_migrations(comparison_version)
-    local previous_version = storage.installed_mods["factoryplanner"]
+    local previous_version = storage.installed_mods[script.mod_name]
 
     -- 2.0.1 is the first version that can be properly migrated (doesn't apply to export strings)
     if not comparison_version and helpers.compare_versions(previous_version, "2.0.1") < 0 then return nil end
@@ -106,7 +108,8 @@ end
 -- Applies any appropriate migrations to the given export_table's factories
 ---@param export_table ExportTable
 function migrator.migrate_export_table(export_table)
-    local export_version = export_table.export_modset["factoryplanner"]
+    -- Accept export strings from both this fork and the original Factory Planner
+    local export_version = export_table.export_modset[script.mod_name] or export_table.export_modset["factoryplanner"]
     local migrations = migrator.determine_migrations(export_version)  ---@cast migrations -nil
 
     for _, packed_factory in pairs(export_table.factories) do

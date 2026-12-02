@@ -237,19 +237,30 @@ local function open_beacon_dialog(player, modal_data)
     modal_data.defaults_refresher = "beacon_defaults_refresher"
     module_configurator.add_modules_flow(content_frame, modal_data)
     module_configurator.refresh_modules_flow(player, false)
+
+    -- [Factory Planner Tweaks] Copy to the rows below a subfloor's defining line
+    if lib.tree.lines_below(modal_data.line) then
+        modal_data.modal_elements.apply_below = content_frame.add{type="checkbox", state=false,
+            caption={"fp.apply_below"}, tooltip={"fp.apply_below_tt"}}
+        modal_data.modal_elements.apply_below.style.top_margin = 6
+    end
 end
 
 ---@param player LuaPlayer
 ---@param action GUICloseAction
 local function close_beacon_dialog(player, action)
     local modal_data = lib.globals.modal_data(player)  ---@as BeaconDialogModalData
+    local apply_below = modal_data.modal_elements.apply_below  -- [Factory Planner Tweaks]
+    apply_below = (apply_below and apply_below.valid and apply_below.state) or false
 
     if action == "submit" then
+        if apply_below then lib.tree.apply_beacon_below(player, modal_data.line, modal_data.line.beacon) end
         solver.update(player)
         lib.gui.run_refresh(player, "production")
 
     elseif action == "delete" then
         modal_data.line:set_beacon(nil)
+        if apply_below then lib.tree.apply_beacon_below(player, modal_data.line, nil) end
         solver.update(player)
         lib.gui.run_refresh(player, "production")
 

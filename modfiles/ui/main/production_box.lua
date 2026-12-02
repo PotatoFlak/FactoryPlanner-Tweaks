@@ -25,6 +25,8 @@ end
 local function toggle_fold_out_subfloors(player)
     local preferences = lib.globals.preferences(player)
     preferences.fold_out_subfloors = not preferences.fold_out_subfloors
+    -- Start from the preferred default, unless the last open/closed states should be remembered
+    if preferences.dropdown_default_state ~= "remember" then lib.globals.reset_subfloor_states(player) end
     lib.gui.run_refresh(player, "production_table")
 end
 
@@ -116,8 +118,20 @@ local function refresh_production_box(player)
     production_box_elements.floor_top_button.visible = factory_valid
     production_box_elements.floor_top_button.enabled = (current_level > 1)
 
+    production_box_elements.build_factory_button.visible = factory_valid
+    production_box_elements.build_factory_button.enabled = factory_valid and not factory--[[@cast -nil]].archived
+        and factory:count() > 0
+
     production_box_elements.fold_out_subfloors_button.visible = factory_valid
     production_box_elements.fold_out_subfloors_button.toggled = preferences.fold_out_subfloors
+
+    production_box_elements.graph_view_button.visible = factory_valid and lib.globals.graph_view_enabled(player)
+    production_box_elements.graph_view_button.toggled = preferences.graph_view
+
+    production_box_elements.merge_duplicates_button.visible = factory_valid
+    production_box_elements.merge_duplicates_button.enabled = any_lines_present
+    production_box_elements.split_shared_button.visible = factory_valid
+    production_box_elements.split_shared_button.enabled = any_lines_present
 
     production_box_elements.highlight_items_button.visible = factory_valid
     production_box_elements.highlight_items_button.toggled = preferences.highlight_items
@@ -208,11 +222,29 @@ local function build_production_box(player)
     button_floor_top.style.top_margin = 2
     main_elements.production_box["floor_top_button"] = button_floor_top
 
+    -- [Factory Planner Tweaks] Header buttons: one rounded icon button, stored under the given name
+    local function add_tweaks_button(name, sprite, click, toggle)
+        local button = flow_production.add{type="sprite-button", sprite=sprite, tooltip={"fp." .. name .. "_tt"},
+            tags={mod="fp", on_gui_click=click}, style="fp_sprite-button_rounded_icon",
+            mouse_button_filter={"left"}, auto_toggle=toggle}
+        button.style.top_margin = 2
+        main_elements.production_box[name .. "_button"] = button
+        return button
+    end
+
+    -- [Factory Planner Tweaks] Builds full chains for every product of the factory at once
+    add_tweaks_button("build_factory", "fp_build_factory", "build_whole_factory").style.left_margin = 16
+
     local button_fold_out_subfloors = flow_production.add{type="sprite-button", sprite="fp_fold_out_subfloors",
         tooltip={"fp.fold_out_subfloors_tt"}, tags={mod="fp", on_gui_click="toggle_fold_out_subfloors"},
         style="fp_sprite-button_rounded_icon", mouse_button_filter={"left"}, auto_toggle=true}
-    button_fold_out_subfloors.style.margin = {2, 0, 0, 16}
+    button_fold_out_subfloors.style.margin = {2, 0, 0, 0}
     main_elements.production_box["fold_out_subfloors_button"] = button_fold_out_subfloors
+
+    -- [Factory Planner Tweaks] Graph view (experimental preference), merge duplicates, and its reverse
+    add_tweaks_button("graph_view", "fp_graph_view", "toggle_graph_view", true)
+    add_tweaks_button("merge_duplicates", "fp_merge_duplicates", "merge_duplicates")
+    add_tweaks_button("split_shared", "fp_split_shared", "split_shared")
 
     local button_highlight_items = flow_production.add{type="sprite-button", sprite="utility/cursor_icon",
         tooltip={"fp.highlight_items_tt"}, tags={mod="fp", on_gui_click="toggle_highlight_items"},
@@ -313,6 +345,26 @@ listeners.gui = {
             handler = toggle_fold_out_subfloors
         },
         {
+            name = "toggle_graph_view",
+            handler = function(player, _, _)
+                local preferences = lib.globals.preferences(player)
+                preferences.graph_view = not preferences.graph_view
+                lib.gui.run_refresh(player, "production_table")
+            end
+        },
+        {
+            name = "merge_duplicates",  -- [Factory Planner Tweaks]
+            handler = function(player, _, _) lib.tree.merge_floor(player) end
+        },
+        {
+            name = "build_whole_factory",  -- [Factory Planner Tweaks]
+            handler = function(player, _, _) lib.chain.request(player, {mode="factory"}) end
+        },
+        {
+            name = "split_shared",  -- [Factory Planner Tweaks]
+            handler = function(player, _, _) lib.tree.split_floor(player) end
+        },
+        {
             name = "toggle_highlight_items",
             handler = function(player, _, _)
                 local preferences = lib.globals.preferences(player)
@@ -355,6 +407,13 @@ listeners.player = {
     end,
     fp_toggle_fold_out_subfloors = function(player, _)
         if main_dialog.is_in_focus(player) then toggle_fold_out_subfloors(player) end
+    end,
+    -- [Factory Planner Tweaks] Same as the item highlight button
+    fp_toggle_highlight_items = function(player, _)
+        if not main_dialog.is_in_focus(player) then return end
+        local preferences = lib.globals.preferences(player)
+        preferences.highlight_items = not preferences.highlight_items
+        lib.gui.run_refresh(player, "production")
     end,
 
     build_gui_element = function(player, event)

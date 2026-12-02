@@ -6,6 +6,8 @@ local RECIPES_PER_ROW = 6
 ---@field recipe_id ObjectID?
 ---@field fuel_id ObjectID?
 ---@field add_after_line_id ObjectID?
+---@field add_to_floor_id ObjectID?  [Factory Planner Tweaks] floor to append to instead of the one in context
+---@field wrap_line_id ObjectID?  [Factory Planner Tweaks] line to turn into a subfloor that receives the recipe
 ---@field production_type RecipeProductionType
 ---@field category_id integer
 ---@field product_id integer
@@ -118,8 +120,15 @@ local function attempt_adding_line(player, recipe_id, modal_data)
         return false
     else
         local relative_object = OBJECT_INDEX[modal_data.add_after_line_id--[[@cast -nil]]]  ---@as LineObject?
-        local floor = (relative_object and relative_object.parent or lib.context.get(player, "Floor"))  ---@as Floor
+        local target_floor = modal_data.add_to_floor_id and OBJECT_INDEX[modal_data.add_to_floor_id]  ---@as Floor?
+        -- Only wrapped once a recipe is actually picked, so cancelling leaves no empty subfloor behind
+        local wrap_line = modal_data.wrap_line_id and OBJECT_INDEX[modal_data.wrap_line_id]  ---@as Line?
+        if wrap_line and wrap_line.class == "Line" then target_floor = lib.tree.wrap_line(wrap_line) end
+        local floor = (relative_object and relative_object.parent or target_floor
+            or lib.context.get(player, "Floor"))  ---@as Floor
         floor:insert(line, relative_object, "next")  -- if not relative, insert uses last line
+        -- [Factory Planner Tweaks] Show the new recipe: open the subfloor it was added to
+        if target_floor and target_floor.level > 1 then lib.globals.set_subfloor_expanded(player, target_floor, true) end
 
         local requested_proto = nil
         if modal_data.temperature then  -- fold in selected temperature if this is a base_fluid dialog

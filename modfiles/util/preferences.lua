@@ -3,6 +3,37 @@ if helpers.stage ~= "runtime" then return {} end
 local _preferences = {}
 
 _preferences.main_dimension_percentages = {50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100}
+-- [Factory Planner Tweaks]
+_preferences.dropdown_default_states = {"expanded", "collapsed", "remember"}
+_preferences.indent_widths = {16, 24, 32}
+-- [Factory Planner Tweaks] Defaults for preferences added by the fork. Saves only pick up new preferences
+-- on a configuration change, so code reading them falls back to these until then.
+_preferences.tweak_defaults = {
+    graph_view = false, experimental_graph_view = false,  -- graph view: shown, and the opt-in for it
+    auto_default_machines = false, ceil_machine_counts = false,
+    depth_shading = true, dropdown_default_state = "expanded", indent_width = 24,  -- expanded | collapsed | remember
+    chain_ask = true, chain_include_raw = true, chain_merge_shared = true, chain_fewest_buildings = false,
+    whole_factory_keep = false, hide_power_consumption = false,
+    -- Display tab: fewer colours, less noise, clearer grouping (all but the colourblind palette start on)
+    simple_colours = true, colourblind_colours = false, state_numbers = true, tiny_amount_threshold = 0.01,
+    hide_empty_columns = true, collapsed_sum_only = true, subfloor_frames = true, stacked_subfloors = true,
+    producer_arrow = true, spotlight_rows = true, factory_list_rate = true
+}
+-- The preference added last: while a save lacks it, the defaults above haven't been filled in yet
+_preferences.newest_tweak_default = "factory_list_rate"
+_preferences.tiny_amount_thresholds = {0, 0.001, 0.01, 0.1}  -- per second; 0 = show everything
+-- Display tab checkboxes; changing one redraws the whole interface
+_preferences.display_preferences = {simple_colours=true, colourblind_colours=true, state_numbers=true,
+    hide_empty_columns=true, collapsed_sum_only=true, subfloor_frames=true, stacked_subfloors=true,
+    producer_arrow=true, spotlight_rows=true, factory_list_rate=true, hide_power_consumption=true}
+
+-- Gives every Tweaks preference missing from a player's preferences its default value
+---@param preferences PreferencesTable
+function _preferences.fill_tweak_defaults(preferences)
+    for name, default in pairs(_preferences.tweak_defaults) do
+        if preferences[name] == nil then preferences[name] = default end
+    end
+end
 _preferences.compact_width_percentages = {10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40}
 
 _preferences.belt_stack_options = {}
@@ -74,7 +105,7 @@ function _preferences.reload(player_table)
     reload("show_unresearched_items", true)
     reload("compact_ingredients", false)
     reload("fold_out_subfloors", false)
-    reload("highlight_items", false)
+    reload("highlight_items", true)  -- [Factory Planner Tweaks] on by default: the row spotlight and producer arrow use it
 
     reload("main_width_percentage", 80)
     reload("main_height_percentage", 90)
@@ -102,6 +133,8 @@ function _preferences.reload(player_table)
     updated_prefs.default_prototypes = defaults.refresh_preferences(player_preferences.default_prototypes)
 
     reload("default_temperatures", lib.temperature.get_fallback())
+    -- [Factory Planner Tweaks] Every preference the fork adds, with its default
+    for name, default in pairs(_preferences.tweak_defaults) do reload(name, default) end
 
     player_table.preferences = updated_prefs
 end

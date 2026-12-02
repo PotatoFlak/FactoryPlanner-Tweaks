@@ -23,6 +23,7 @@ local SimpleItem = require("backend.data.SimpleItem")
 ---@field machine_requirement MachineRequirement?
 ---@field is_linearly_dependent boolean?
 ---@field is_result_invalid boolean?
+---@field pick_machine_by_power boolean?  [Factory Planner Tweaks] pick among marked machines after solving
 local Line = Object.methods()
 Line.__index = Line
 script.register_metatable("Line", Line)
@@ -135,6 +136,24 @@ function Line:change_machine_to_default(player)
     local machine_default = defaults.get(player, "machines", self.recipe.proto.combined_category)
     local default_proto = machine_default.proto  ---@as FPMachinePrototype
 
+    -- [Factory Planner Tweaks] Use the fastest researched machine unless a default was set explicitly
+    if lib.globals.preferences(player).auto_default_machines and not machine_default.user_set then
+        default_proto = defaults.get_researched_machine(player, self) or default_proto
+    end
+    -- [Factory Planner Tweaks] Machines marked in Preferred machines always win: start on the fastest marked one
+    -- that works here (the pick by buildings and power follows once the amount is known)
+    local marked = defaults.get_machine_candidates(player, self.recipe.proto.combined_category)
+    if machine_default.candidates and #marked > 0 then
+        local force = player.force  ---@as LuaForce
+        for index = #marked, 1, -1 do
+            local proto = marked[index]
+            if self:is_machine_compatible(proto) and lib.availability.is_machine_available(force, proto) then
+                default_proto = proto
+                break
+            end
+        end
+    end
+
     local success = false
     -- If the default is applicable, just set it straight away
     if self:is_machine_compatible(default_proto)
@@ -148,7 +167,11 @@ function Line:change_machine_to_default(player)
         success = true
     end
 
-    if success then self.machine.quality_proto = machine_default.quality end
+    if success then
+        self.machine.quality_proto = machine_default.quality
+        -- [Factory Planner Tweaks] Several marked machines: pick by buildings and power once the amount is known
+        if #marked > 1 then self.pick_machine_by_power = true end
+    end
     return success
 end
 
@@ -197,7 +220,7 @@ end
 
 ---@param player LuaPlayer
 function Line:setup_beacon(player)
-    local beacon_defaults = defaults.get(player, "beacons", nil)
+    local beacon_defaults = defaults.get_effective(player, "beacons", nil)
     if beacon_defaults.modules and beacon_defaults.beacon_amount ~= 0 then
         local proto = beacon_defaults.proto  ---@as FPBeaconPrototype
         local blank_beacon = Beacon.init(self, proto)
@@ -331,6 +354,8 @@ function Line:pack(full)
         machine = self.machine:pack(full),
         beacon = self.beacon and self.beacon:pack(full),
         comment = self.comment,
+        chain_built = self.chain_built,  -- [Factory Planner Tweaks]
+        chain_item = self.chain_item,
 
         products = (full) and SimpleItem.pack_items(self.products) or nil,
         ingredients = (full) and SimpleItem.pack_items(self.ingredients) or nil,
@@ -347,6 +372,8 @@ local function unpack(packed_self)
     unpacked_self.machine = Machine.unpack(packed_self.machine, unpacked_self)  ---@as Machine
     unpacked_self.beacon = packed_self.beacon and Beacon.unpack(packed_self.beacon, unpacked_self)  ---@as Beacon
     unpacked_self.comment = packed_self.comment
+    unpacked_self.chain_built = packed_self.chain_built  -- [Factory Planner Tweaks]
+    unpacked_self.chain_item = packed_self.chain_item
 
     return unpacked_self
 end

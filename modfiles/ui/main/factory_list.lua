@@ -218,6 +218,16 @@ local function refresh_factory_list(player)
                 local tags = {mod="fp", on_gui_click="act_on_factory", factory_id=factory.id,
                     on_gui_hover="set_tooltip", context="factory_list", flags=flags}
                 local caption, tooltip = factory:tostring(attach_factory_products, false)
+                -- [Factory Planner Tweaks] 'Factory list shows product and rate': the first product and its rate
+                if player_table.preferences.factory_list_rate ~= false and factory.valid then
+                    local product = factory:find({category="product"})
+                    if product and product.amount > 0 then
+                        local timescale = player_table.preferences.timescale
+                        local unit = ({[1]="s", [60]="m", [3600]="h"})[timescale] or "m"
+                        caption = caption .. "   [img=" .. product.proto.sprite .. "] "
+                            .. lib.format.number(product.amount * timescale, 3) .. "/" .. unit
+                    end
+                end
                 local factory_button = button_flow.add{type="button", tags=tags, caption=caption, toggled=selected,
                     style="list_box_item", mouse_button_filter={"left-and-right"}, raise_hover_events=true}
                 factory_button.style.padding = {0, 12, 0, 4}

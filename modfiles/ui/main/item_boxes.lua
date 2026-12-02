@@ -85,6 +85,10 @@ local function prepare_item_buttons(player, factory, item_category)
         local tolerance = math.max(item.amount, required_amount) * MAGIC_NUMBERS.margin_of_error
         if part_amount <= tolerance and (target or item.amount ~= 0) then return end
         if not target and defined_items[item.proto] == item_category and part_amount == 0 then return end
+        if item_category == "ingredient" and lib.hides_power(player, item.proto) then return end  -- [Factory Planner Tweaks]
+        -- [Factory Planner Tweaks] 'Hide tiny amounts' (per second)
+        local tiny_threshold = lib.globals.preferences(player).tiny_amount_threshold or 0
+        if not target and part_amount < tiny_threshold and not item.proto.special then return end
 
         local amount, number_tooltip, secondary_amount
 
@@ -125,14 +129,14 @@ local function prepare_item_buttons(player, factory, item_category)
             item_index=index, on_gui_hover="set_tooltip", context="item_boxes", flags=flags}
         local definition = {type="sprite-button", tags=tags--[[@as Tags]], number=amount,
             secondary_number=secondary_amount, sprite=item.proto.sprite,
-            style=target and "fflib_slot_button_green" or "fflib_slot_button_default",
+            style=target and lib.slot_style(player, "target") or "fflib_slot_button_default",
             mouse_button_filter={"left-and-right"}, raise_hover_events=true}
         table.insert(buttons, {definition=definition, tooltip=tooltip, proto=item.proto})
     end
 
     if floor.level == 1 then
         for item in factory:iterator({category=item_category}) do  ---@cast item.proto FPItemPrototype
-            local style = "fflib_slot_button_green"
+            local style = lib.slot_style(player, "target")
 
             local amount, number_tooltip, secondary_amount
             local required_amount = item:get_defined_amount()
@@ -163,19 +167,36 @@ local function prepare_item_buttons(player, factory, item_category)
                 if amount == -1 then goto skip_item end  -- an amount of -1 means it was below the margin of error
             end
 
+            -- [Factory Planner Tweaks] 'Numbers show the state': a short item shows how much is missing, a
+            -- switched-off one no number, so the state doesn't rest on colour alone
+            local state_numbers = lib.globals.preferences(player).state_numbers ~= false
+            local short_line = ""  ---@type LocalisedString
             if not item.active then
-                style = "fflib_slot_button_red"
+                style = lib.slot_style(player, "problem")
+                if state_numbers then amount, secondary_amount = nil, nil end
             elseif required_amount ~= nil then
                 local difference = item.amount - required_amount
                 local tolerance = math.max(item.amount, required_amount) * MAGIC_NUMBERS.margin_of_error
                 local shortfall = difference < -tolerance
-                style = shortfall and "fflib_slot_button_yellow" or "fflib_slot_button_green"
+                style = shortfall and lib.slot_style(player, "warning") or lib.slot_style(player, "target")
+                if shortfall and state_numbers then
+                    local missing_number, missing_tooltip
+                    if flags.special then
+                        missing_number, missing_tooltip = lib.format.special_amount(item.proto.name, -difference)
+                    else
+                        missing_number, missing_tooltip = item_views.process_item(player, item.proto, -difference, nil)
+                    end
+                    if missing_number and missing_number ~= -1 then
+                        amount, secondary_amount = -missing_number, nil
+                        short_line = {"", "\n", {"fp.item_short", missing_tooltip or ""}}
+                    end
+                end
             end
 
             local status_line = (not item.active)
                 and {"fp.line_status", {"fp.target_disabled", {"fp.pu_" .. item_category, 1}}} or ""
             local tooltip = {"", {"fp.tt_title_with_note", item.proto.localised_name, {"fp.target"}},
-                status_line, "\n", number_tooltip or ""}
+                status_line, "\n", number_tooltip or "", short_line}
             if item.definition.type == "machines" then
                 local count = item.definition.machine_count
                 table.insert(tooltip, {"", "\n", {"fp.item_defined_by_machines",
@@ -275,7 +296,13 @@ local function handle_item_button_click(player, tags, action)
         amount = item.amount - (item.required_amount or 0)
     end
 
-    if action == "add_producing_recipe" or action == "add_consuming_recipe" then
+    if action == "build_full_chain" then  -- [Factory Planner Tweaks]
+        lib.chain.request(player, {mode="scratch", item_category_id=item.proto.category_id, item_id=item.proto.id})
+
+    elseif action == "build_whole_factory" then  -- [Factory Planner Tweaks]
+        lib.chain.request(player, {mode="factory"})
+
+    elseif action == "add_producing_recipe" or action == "add_consuming_recipe" then
         local production_type = tags.flags.consume and "consume" or "produce"
         lib.gui.open_dialog(player, {dialog="recipe", modal_data={production_type=production_type,
             category_id=item.proto.category_id, product_id=item.proto.id}})
@@ -524,6 +551,10 @@ listeners.gui = {
                     show=function(flags) return not flags.consume and show_add_recipe(flags) end},
                 add_consuming_recipe = {shortcut="left", core=true, enable=lib.actions.can_add_recipe,
                     show=function(flags) return flags.consume and show_add_recipe(flags) end},
+                build_full_chain = {enable=lib.actions.can_add_recipe,  -- [Factory Planner Tweaks]
+                    show=function(flags) return not flags.consume and not flags.entity and show_add_recipe(flags) end},
+                build_whole_factory = {enable=lib.actions.can_add_recipe,  -- [Factory Planner Tweaks]
+                    show=function(flags) return is_top_level_item(flags) and not flags.consume end},
                 edit = {shortcut="control-left", core=true, show=is_top_level_item,
                     enable=lib.actions.can_edit_factory},
                 toggle = {show=is_top_level_item, enable=lib.actions.can_edit_factory},

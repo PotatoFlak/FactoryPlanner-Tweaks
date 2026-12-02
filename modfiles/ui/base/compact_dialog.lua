@@ -18,17 +18,22 @@ local function set_compact_frame_location(player, frame)
 end
 
 
----@param floor Floor
+---@alias CompactLineEntry VisibleLine
+
+-- How many item buttons fit next to the recipe and machine columns
+---@param entries CompactLineEntry[]
 ---@param frame_width int32
 ---@return integer
-local function determine_available_columns(floor, frame_width)
+local function determine_available_columns(entries, frame_width)
     local frame_border_size = 12
     local table_padding, table_spacing = 8, 12
-    local recipe_and_check_width = 62
+    local recipe_and_check_width = 62 + 22 + 14  -- includes the subfloor dropdown toggle and sum marker
     local button_width, button_spacing = 40, 4
 
-    local max_module_count = 0
-    for line in floor:iterator() do
+    local max_module_count, max_indent = 0, 0
+    for _, entry in ipairs(entries) do
+        local line = entry.data
+        max_indent = math.max(max_indent, entry.indent)
         if line.class == "Line" then
             local module_kinds = line.machine.module_set:count()
             max_module_count = math.max(max_module_count, module_kinds)  ---@as integer
@@ -43,7 +48,7 @@ local function determine_available_columns(floor, frame_width)
     used_width = used_width + (frame_border_size * 2)  -- border on both sides
     used_width = used_width + (table_padding * 2)  -- padding on both sides
     used_width = used_width + (table_spacing * 3)  -- 4 columns -> 3 spaces
-    used_width = used_width + recipe_and_check_width  -- constant
+    used_width = used_width + recipe_and_check_width + (max_indent * 32)
     -- Add up machines button, module buttons, and spacing for them
     used_width = used_width + button_width + (max_module_count * button_width) + (max_module_count * button_spacing)
 
@@ -69,12 +74,14 @@ end
 
 ---@alias CompactColumnCounts {ingredients: integer, products: integer}
 
----@param floor Floor
+-- Splits the item columns between products and ingredients for the least table height
+---@param entries CompactLineEntry[]
 ---@param available_columns integer
 ---@return CompactColumnCounts
-local function determine_column_counts(floor, available_columns)
+local function determine_column_counts(entries, available_columns)
     local row_counts = {}  ---@type CompactRowCounts[]
-    for line in floor:iterator() do
+    for _, entry in ipairs(entries) do
+        local line = entry.data
         local counts = {products = 0, ingredients = 0,
             machines = (line.beacon ~= nil) and 2 or 1}
         for _, category in ipairs{"products", "ingredients"} do
@@ -150,14 +157,15 @@ local function add_recipe_button(parent_flow, line, relevant_line, metadata)
     local recipe_proto = relevant_line.recipe.proto
     local flags = {
         subfloor = (line.class == "Floor"),
+        dropdown = lib.globals.preferences(metadata.player).fold_out_subfloors,
         factoriopedia = (lib.get_factoriopedia_proto(recipe_proto) ~= nil)
     }
-    local style = (flags.subfloor) and "fflib_slot_button_blue" or "fflib_slot_button_default"
+    local style = (flags.subfloor) and lib.slot_style(metadata.player, "subfloor") or "fflib_slot_button_default"
 
     local note = ""  ---@type LocalisedString
     if relevant_line.done then
         if flags.subfloor and line--[[@as Floor]]:any_lines_not_marked_done() then
-            style = "fflib_slot_button_orange"
+            style = lib.slot_style(metadata.player, "subfloor_warning")
             note = {"fp.lines_not_marked_done"}
         else
             style = "fflib_slot_button_default_grayscale"
@@ -282,6 +290,7 @@ local function add_item_flow(line, relevant_line, item_category, metadata)
             if item.proto.special then goto skip_item end
             local part_amount = target and (item.target_amount or 0) or item:get_remaining_amount()
             if part_amount <= 0 and (target or item.amount ~= 0) then goto skip_item end
+            if not target and part_amount < metadata.tiny_threshold then goto skip_item end  -- [Factory Planner Tweaks]
 
             local proto, type = item.proto, item.proto.type
             local flags = {
@@ -292,11 +301,7 @@ local function add_item_flow(line, relevant_line, item_category, metadata)
             }
 
             local amount, number_tooltip, secondary_amount
-            local part_color = "default"
-            if target then
-                part_color = "green"
-            end
-            if relevant_line.done then part_color = part_color .. "_grayscale" end
+            local part_meaning = (target) and "target" or nil  -- [Factory Planner Tweaks] colour by meaning
             local title = target
                 and {"fp.tt_title_with_note", proto.localised_name, {"fp.target"}}
                 or {"fp.tt_title", proto.localised_name}
@@ -324,7 +329,7 @@ local function add_item_flow(line, relevant_line, item_category, metadata)
 
                 local temperature = line.recipe:get_temperature(proto)
                 if temperature == nil then
-                    part_color = "orange"
+                    part_meaning = "no_temperature"
                     temperature_line = {"fp.no_temperature_configured"}
                 else
                     temperature_line = {"fp.configured_temperature", temperature}
@@ -333,7 +338,8 @@ local function add_item_flow(line, relevant_line, item_category, metadata)
 
             local number_line = (number_tooltip) and {"", "\n", number_tooltip} or ""  ---@type LocalisedString
             local tooltip = {"", name_line, temperature_line, number_line}
-            local style = "fflib_slot_button_" .. part_color
+            local style = ((part_meaning) and lib.slot_style(metadata.player, part_meaning) or "fflib_slot_button_default")
+                .. ((relevant_line.done) and "_grayscale" or "")
 
             local button = item_table.add{type="sprite-button", tags=tags, sprite=proto.sprite, number=amount,
                 secondary_number=secondary_amount, style=style, mouse_button_filter={"left-and-right"},
@@ -375,7 +381,7 @@ local function add_item_flow(line, relevant_line, item_category, metadata)
         end
 
         local number_line = (number_tooltip) and {"", "\n", number_tooltip} or ""
-        local style = relevant_line.done and "fflib_slot_button_purple_grayscale" or "fflib_slot_button_purple"
+        local style = lib.slot_style(metadata.player, "catalyst") .. ((relevant_line.done) and "_grayscale" or "")
 
         -- Keep catalysts before additional ingredients
         local button = item_table.add{type="sprite-button", sprite=proto.sprite, number=amount,
@@ -392,7 +398,7 @@ local function add_item_flow(line, relevant_line, item_category, metadata)
             fuel.proto--[[@as FPFuelPrototype]], fuel.amount, line.machine.amount)
         if amount == -1 then return end  -- an amount of -1 means it was below the margin of error
 
-        local style = "fflib_slot_button_blue"
+        local style = lib.slot_style(metadata.player, "special")
         local name_line = {"fp.tt_title_with_note", fuel.proto.localised_name, {"fp.pu_fuel", 1}}  ---@as LocalisedString
         local temperature_line = ""  ---@type LocalisedString
 
@@ -401,7 +407,7 @@ local function add_item_flow(line, relevant_line, item_category, metadata)
             table.insert(name_line--[[@as table]], temperature_data.annotation)
 
             if fuel.temperature == nil then
-                style = "fflib_slot_button_orange"
+                style = lib.slot_style(metadata.player, "no_temperature")
                 temperature_line = {"fp.no_temperature_configured"}
             else
                 temperature_line = {"fp.configured_temperature", fuel.temperature}
@@ -516,12 +522,32 @@ local function refresh_compact_production(player)
 
     local production_table = compact_elements.production_table
     production_table.clear()
+    item_highlights.reset_rows(player, "compact_dialog")  -- [Factory Planner Tweaks]
+
+    -- [Factory Planner Tweaks] With dropdowns, the Display preferences apply as in the main view: tree lines in
+    -- front of the recipes (or depth shading), stacked collapsed subfloors, totals only, and the row spotlight
+    local compact_preferences = lib.globals.preferences(player)
+    local dropdowns = compact_preferences.fold_out_subfloors
+    local framed = dropdowns and compact_preferences.subfloor_frames ~= false
+    local shaded = dropdowns and compact_preferences.depth_shading ~= false and not framed
+    local celled = shaded or framed
+    local stacked_rows = dropdowns and compact_preferences.stacked_subfloors ~= false
+    local sum_only = dropdowns and compact_preferences.collapsed_sum_only ~= false
+    local line_inset = math.max(lib.globals.indent_width(player), 8)
+    production_table.style = (celled) and "fp_table_production_shaded" or "fp_table_production"
+    production_table.style.horizontal_spacing = (celled) and 0 or 12
+    production_table.style.vertical_spacing = (celled) and 0 or 8
+    production_table.style.padding = {4, 0}
 
     -- Available columns for items only, as recipe and machines can't be 'compressed'
     local frame_width = compact_elements.compact_frame.style.maximal_width
-    local available_columns = determine_available_columns(floor, frame_width)
+    local entries = lib.globals.visible_lines(player, floor)
+    local available_columns = determine_available_columns(entries, frame_width)
     if available_columns < 2 then available_columns = 2 end  -- fix for too many modules or too high of a GUI scale
-    local column_counts = determine_column_counts(floor, available_columns)
+    local column_counts = determine_column_counts(entries, available_columns)
+    -- [Factory Planner Tweaks] With dropdowns, items stay on one line instead of wrapping; a too narrow
+    -- window is fixed with the compact dialog width preference
+    if compact_preferences.fold_out_subfloors then column_counts = {products=99, ingredients=99} end
 
     ---@class CompactMetadata
     ---@field player LuaPlayer
@@ -532,32 +558,163 @@ local function refresh_compact_production(player)
         player = player,
         parent = production_table,
         column_counts = column_counts,
-        tooltips = ui_state.tooltips.compact_dialog
+        tooltips = ui_state.tooltips.compact_dialog,
+        tiny_threshold = lib.globals.preferences(player).tiny_amount_threshold or 0  -- [Factory Planner Tweaks]
     }
 
-    for line in floor:iterator() do -- build the individual lines
+    local column_cells = {}  ---@type table<integer, {outer: LuaGuiElement, flow: LuaGuiElement, lines: integer}[]>
+    for _, entry in ipairs(entries) do -- build the individual lines
+        local line, data, indent = entry.line, entry.data, entry.indent
         local relevant_line = (line.class == "Floor") and line.first or line  ---@cast relevant_line Line
         -- Lines that produce nothing have nothing to build, so they are left out entirely
         if relevant_line:get_status() ~= nil then goto skip_line end
 
-        -- Recipe and Checkmark
-        local recipe_flow = production_table.add{type="flow", direction="horizontal"}
+        local shade = (shaded) and ("fp_frame_depth_" .. math.min(indent, 5)) or "fp_frame_depth_0"
+        local stacked = stacked_rows and celled and line.class == "Floor" and data.class == "Floor"
+        local row = {cells={}, styles={}, arrow=nil}
+        local column = 0
+        -- A table cell: a plain flow, or a frame stack (background, tree lines, padded cell) around one
+        ---@param direction "horizontal" | "vertical"
+        ---@param lined boolean? the recipe cell, which carries the tree lines
+        ---@return LuaGuiElement container
+        ---@return LuaGuiElement flow
+        local function add_cell(direction, lined)
+            if not celled then
+                local flow = production_table.add{type="flow", direction=direction}
+                return flow, flow
+            end
+            column = column + 1
+            local outer = production_table.add{type="frame", style=shade}
+            outer.style.horizontally_stretchable = false
+            local light = outer.add{type="frame", style="fp_frame_light"}  -- lit by the row spotlight
+            local holder = light
+            if lined and framed then
+                for _ = 1, indent do
+                    holder = holder.add{type="frame", style="fp_frame_enclose_1"}
+                    holder.style.left_padding = line_inset
+                end
+            end
+            local inner = holder.add{type="frame", style=(stacked) and "fp_frame_cell_stacked" or "fp_frame_cell"}
+            inner.style.vertical_align = "center"
+            table.insert(row.cells, light); table.insert(row.styles, "fp_frame_light")
+            local flow = inner.add{type="flow", direction=direction}
+            -- Every cell of a column gets the column's widest width, so the backgrounds line up
+            column_cells[column] = column_cells[column] or {}
+            table.insert(column_cells[column], {outer=outer, flow=flow, lines=(lined and framed) and indent or 0})
+            return outer, flow
+        end
+
+        -- Recipe, Checkmark and subfloor dropdown toggle
+        local _, recipe_flow = add_cell("horizontal", true)
         recipe_flow.style.vertical_align = "center"
-        add_checkmark_button(recipe_flow, line, relevant_line)
+        if not framed then recipe_flow.style.left_margin = indent * lib.globals.indent_width(player) end
+        -- The defining line of a folded out subfloor shares its checkmark with the subfloor row
+        local defining_line = (indent > 0 and line.previous == nil)
+        if defining_line then
+            local spacer = recipe_flow.add{type="empty-widget"}
+            spacer.style.width = 24  -- checkbox width plus margin
+        else
+            add_checkmark_button(recipe_flow, line, relevant_line)
+        end
+
+        if not dropdowns then
+            -- Original layout: no toggle, no spacer
+        elseif line.class == "Floor" then
+            local expanded = lib.globals.is_subfloor_expanded(player, line)
+            local toggle = recipe_flow.add{type="sprite-button", style="fp_sprite-button_move",
+                tags={mod="fp", on_gui_click="toggle_compact_subfloor_dropdown", floor_id=line.id},
+                sprite=(expanded) and "fp_arrow_down" or "fp_arrow_right",
+                tooltip={(expanded) and "fp.collapse_subfloor" or "fp.expand_subfloor",
+                    lib.globals.count_subfloor_recipes(line)},
+                mouse_button_filter={"left", "right"}}
+            toggle.style.size = {18, 18}
+            toggle.style.padding = 1
+        else
+            local spacer = recipe_flow.add{type="empty-widget"}
+            spacer.style.width = 18
+        end
+
         add_recipe_button(recipe_flow, line, relevant_line, metadata)
+        -- Producer arrow, shown while one of this row's products is hovered as an ingredient
+        local arrow = recipe_flow.add{type="sprite", sprite=""}
+        arrow.style.size = 16
+        arrow.style.stretch_image_to_widget_size = true
+        row.arrow = arrow
 
         -- Machine and Beacon
-        local machines_flow = production_table.add{type="flow", direction="vertical"}
-        add_machine_flow(machines_flow, line, metadata)
-        add_beacon_flow(machines_flow, line, metadata)
+        local _, machines_cell = add_cell("horizontal")
+        machines_cell.style.vertical_align = "center"
+        local machines_flow = machines_cell.add{type="flow", direction="vertical"}
+        if sum_only and data.class == "Floor" then
+            -- The whole subfloor's machines, and how many recipes it holds, like the main view
+            local amount = data.machine_amount
+            if amount > 0 then
+                machines_flow.add{type="sprite-button", sprite="fp_generic_assembler", style="fflib_slot_button_disabled",
+                    number=amount, tooltip={"fp.subfloor_machine_amount", amount, {"fp.pl_machine", amount}}}
+            end
+            local hidden = lib.globals.count_subfloor_recipes(data) - 1
+            if stacked_rows and hidden > 0 then
+                local rows_label = machines_cell.add{type="label", name="fp_hidden_rows",
+                    caption={"fp.subfloor_hidden_rows", hidden}}
+                rows_label.style.font_color = {0.6, 0.6, 0.6}
+                rows_label.style.left_margin = 4
+            end
+        elseif dropdowns and data.class == "Floor" then
+            -- The visible recipe's own machine and beacon, then Σ of the machines nested below, matching
+            -- the main view's column order
+            add_machine_flow(machines_flow, data.first, metadata)
+            add_beacon_flow(machines_flow, data.first, metadata)
+            local nested = lib.globals.nested_machine_amount(data)
+            if nested > 0 then
+                local label = machines_cell.add{type="label", caption="Σ"}
+                label.style.font_color = {0.6, 0.6, 0.6}
+                label.style.left_margin = 4
+                machines_cell.add{type="sprite-button", sprite="fp_generic_assembler", style="fflib_slot_button_disabled",
+                    number=nested, tooltip={"fp.subfloor_nested_machine_amount", nested, {"fp.pl_machine", nested}}}
+            end
+        else
+            add_machine_flow(machines_flow, data, metadata)
+            add_beacon_flow(machines_flow, data, metadata)
+        end
 
         -- Products and Ingredients
-        add_item_flow(line, relevant_line, "products", metadata)
-        add_item_flow(line, relevant_line, "ingredients", metadata)
+        local data_relevant = (data.class == "Floor") and data.first or data  ---@cast data_relevant Line
+        for _, category in ipairs{"products", "ingredients"} do
+            if celled then
+                local _, items_flow = add_cell("vertical")  -- the item table goes into the cell's flow
+                metadata.parent = items_flow
+            else
+                metadata.parent = production_table
+            end
+            add_item_flow(data, data_relevant, category, metadata)
+        end
+        metadata.parent = production_table
 
-        production_table.add{type="empty-widget", style="fflib_horizontal_pusher"}
+        if celled then
+            add_cell("horizontal")  -- stretches over the remaining width
+        else
+            production_table.add{type="empty-widget", style="fflib_horizontal_pusher"}
+        end
+
+        row.products = item_highlights.row_keys(data, "products")
+        row.ingredients = item_highlights.row_keys(data, "ingredients")
+        item_highlights.register_row(player, "compact_dialog", row)
 
         ::skip_line::
+    end
+
+    -- [Factory Planner Tweaks] Equal widths per column; the last (filler) column takes what's left
+    local last_column = #column_cells
+    for index, cells in pairs(column_cells) do
+        if index < last_column then
+            local width = 0
+            for _, cell in ipairs(cells) do
+                width = math.max(width, lib.globals.estimate_width(cell.flow) + 12 + cell.lines * line_inset)
+            end
+            for _, cell in ipairs(cells) do cell.outer.style.width = width end
+        else
+            for _, cell in ipairs(cells) do cell.outer.style.horizontally_stretchable = true end
+        end
     end
 end
 
@@ -694,7 +851,11 @@ local function handle_recipe_click(player, tags, action)
     local line = OBJECT_INDEX[tags.line_id]  ---@as LineObject
     local relevant_line = (line.class == "Floor") and line.first or line
 
-    if action == "open_subfloor" then
+    if action == "toggle_dropdown" then
+        local floor = line  ---@as Floor
+        lib.globals.set_subfloor_expanded(player, floor, not lib.globals.is_subfloor_expanded(player, floor))
+        refresh_compact_production(player)
+    elseif action == "open_subfloor" or action == "enter_subfloor" then
         lib.context.set(player, line--[[@as Floor]])
         refresh_compact_factory(player)
     elseif action == "factoriopedia" then
@@ -795,6 +956,20 @@ local function has_subfloor(flags)
     return flags.subfloor
 end
 
+-- [Factory Planner Tweaks] A subfloor row in dropdown mode (left-click folds it)
+---@param flags GUIActionFlags
+---@return boolean?
+local function has_dropdown(flags)
+    return flags.subfloor and flags.dropdown
+end
+
+-- [Factory Planner Tweaks] A subfloor row without dropdowns (left-click opens it)
+---@param flags GUIActionFlags
+---@return boolean?
+local function opens_subfloor_on_click(flags)
+    return flags.subfloor and not flags.dropdown
+end
+
 factory_listeners.gui = {
     on_gui_selection_state_changed = {
         {
@@ -811,6 +986,16 @@ factory_listeners.gui = {
         }
     },
     on_gui_click = {
+        {
+            name = "toggle_compact_subfloor_dropdown",
+            handler = function(player, tags, event)
+                local floor = OBJECT_INDEX[tags.floor_id]  ---@as Floor?
+                if not floor then return end
+                local recursive = (event.button == defines.mouse_button_type.right)
+                lib.globals.set_subfloor_expanded(player, floor, not lib.globals.is_subfloor_expanded(player, floor), recursive)
+                refresh_compact_production(player)
+            end
+        },
         {
             name = "change_compact_floor",
             handler = function(player, tags, _)
@@ -843,7 +1028,9 @@ factory_listeners.gui = {
         {
             name = "act_on_compact_recipe",
             actions_table = {
-                open_subfloor = {shortcut="left", show=has_subfloor},
+                open_subfloor = {shortcut="left", show=opens_subfloor_on_click},
+                toggle_dropdown = {shortcut="left", show=has_dropdown},
+                enter_subfloor = {show=has_dropdown},
                 factoriopedia = {shortcut="alt-left", enable=lib.actions.can_open_factoriopedia}
             },
             handler = handle_recipe_click
@@ -967,7 +1154,7 @@ function compact_dialog.rebuild(player, default_visibility)
 
     flow_title_bar.add{type="empty-widget", style="fflib_titlebar_drag_handle",
         ignored_by_interaction=true}
-    flow_title_bar.add{type="label", caption={"mod-name.factoryplanner"}, style="fp_label_frame_title",
+    flow_title_bar.add{type="label", caption={"mod-name.factoryplanner-tweaks"}, style="fp_label_frame_title",
         ignored_by_interaction=true}
     flow_title_bar.add{type="empty-widget", style="fflib_titlebar_drag_handle",
         ignored_by_interaction=true}

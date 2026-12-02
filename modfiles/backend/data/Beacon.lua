@@ -140,7 +140,7 @@ end
 
 ---@param player LuaPlayer
 function Beacon:reset(player)
-    local beacon_default = defaults.get(player, "beacons", nil)
+    local beacon_default = defaults.get_effective(player, "beacons", nil)
 
     self.proto = beacon_default.proto  ---@as FPBeaconPrototype
     self.quality_proto = beacon_default.quality

@@ -104,8 +104,9 @@ end
 ---@param data_type CheckboxPreferenceDataType
 ---@param preference_names string[]
 ---@return LuaGuiElement
-local function add_checkboxes_box(preferences, content_frame, data_type, preference_names)
-    local preference_box = add_preference_box(content_frame, data_type)
+---@param box_type string? title of the box, if it differs from data_type
+local function add_checkboxes_box(preferences, content_frame, data_type, preference_names, box_type)
+    local preference_box = add_preference_box(content_frame, box_type or data_type)
     local flow_checkboxes = preference_box.add{type="flow", direction="vertical"}
     flow_checkboxes.style.right_padding = 16
 
@@ -226,6 +227,204 @@ local function add_belts_proto_box(player, content_frame)
     dropdown.style.minimal_width = 0
 end
 
+-- [Factory Planner Tweaks] Preferred machines: one slot row per group of machines that overlap in what they
+-- can make (e.g. assemblers, foundry, chemical plant). Clicking a machine marks or unmarks it for every recipe
+-- type it can make. Categories Factory Planner invents for its own calculations are left out.
+local INVENTED_CATEGORIES = {"^impostor", "^purposeful%-spoiling$", "^electricity$", "^boiler%-",
+    "^launch%-rocket%-", "^offshore%-pump"}
+
+-- Whether a machine category is one Factory Planner makes up (impostor recipes, power, rockets, ...)
+---@param part string
+---@return boolean
+local function is_invented(part)
+    for _, pattern in pairs(INVENTED_CATEGORIES) do
+        if string.find(part, pattern) then return true end
+    end
+    return false
+end
+
+-- A readable name for a combined machine category, without the invented parts
+---@param name string combined category, e.g. "crafting|crafting-with-fluid"
+---@return string caption, empty if only invented categories
+local function category_caption(name)
+    local parts = {}
+    for part in string.gmatch(name, "[^|]+") do
+        if not is_invented(part) then
+            local words = part:gsub("[-_]", " ")
+            table.insert(parts, (words:gsub("^%l", string.upper)))
+        end
+    end
+    return table.concat(parts, ", ")
+end
+
+---@class MachineGroup
+---@field category_ids integer[]
+---@field machines FPMachinePrototype[]
+
+-- Preferred machines rows: machine categories with a choice, grouped when they share a machine
+---@return MachineGroup[]
+local function machine_groups()
+    -- Categories with a choice, linked whenever they share a machine
+    local categories, parent = {}, {}
+    for category_id, category in ipairs(storage.prototypes.machines) do
+        if #category.members >= 2 and category_caption(category.name) ~= "" then
+            table.insert(categories, category_id)
+            parent[category_id] = category_id
+        end
+    end
+    -- Union-find: the group a category belongs to
+    local function root(id)
+        while parent[id] ~= id do parent[id] = parent[parent[id]]; id = parent[id] end
+        return id
+    end
+    local first_with = {}  ---@type table<string, integer>
+    for _, category_id in ipairs(categories) do
+        for _, machine in ipairs(storage.prototypes.machines[category_id].members) do
+            local other = first_with[machine.name]
+            if other then parent[root(category_id)] = root(other) else first_with[machine.name] = category_id end
+        end
+    end
+
+    local groups, by_root = {}, {}
+    for _, category_id in ipairs(categories) do
+        local r = root(category_id)
+        local group = by_root[r]
+        if not group then
+            group = {category_ids = {}, machines = {}, seen = {}}
+            by_root[r] = group
+            table.insert(groups, group)
+        end
+        table.insert(group.category_ids, category_id)
+        for _, machine in ipairs(storage.prototypes.machines[category_id].members) do
+            if not group.seen[machine.name] then
+                group.seen[machine.name] = true
+                table.insert(group.machines, machine)
+            end
+        end
+    end
+    for _, group in ipairs(groups) do group.seen = nil end
+    return groups
+end
+
+-- Whether the machine works in the category
+---@param category_id integer
+---@param name string
+---@return boolean
+local function works_in(category_id, name)
+    for _, machine in ipairs(storage.prototypes.machines[category_id].members) do
+        if machine.name == name then return true end
+    end
+    return false
+end
+
+-- Redraws one Preferred machines row: green where marked everywhere, yellow where marked only partly
+---@param player LuaPlayer
+---@param row LuaGuiElement
+---@param group MachineGroup
+local function refresh_machine_row(player, row, group)
+    row.clear()
+    -- Where each machine is marked right now, for highlighting and the tooltip
+    local marked_in = {}  ---@type table<string, string[]>
+    local quality = nil
+    for _, category_id in ipairs(group.category_ids) do
+        local caption = category_caption(storage.prototypes.machines[category_id].name)
+        local default = defaults.get(player, "machines", category_id)
+        for name, _ in pairs(default.candidates or {}) do
+            local list = marked_in[name] or {}
+            table.insert(list, caption)
+            marked_in[name] = list
+        end
+        quality = quality or ((default.quality) and default.quality.name or nil)
+    end
+
+    for _, machine in ipairs(group.machines) do
+        local list = marked_in[machine.name]
+        -- Green: marked for every recipe type it can make. Yellow: only for some of them
+        local works = 0
+        for _, category_id in ipairs(group.category_ids) do
+            if works_in(category_id, machine.name) then works = works + 1 end
+        end
+        local style = "fflib_slot_button_default"
+        local tooltip = nil
+        if list then
+            local complete = (#list >= works)
+            style = complete and "fflib_slot_button_green" or "fflib_slot_button_yellow"
+            tooltip = {"", {"fp.preference_default_machines_row_tt", table.concat(list, "\n")},
+                complete and "" or {"fp.preference_default_machines_partial"}}
+        end
+        local elem_type = (quality) and "entity-with-quality" or "entity"
+        row.add{type="sprite-button", sprite=machine.sprite, style=style, quality=quality,
+            elem_tooltip={type=elem_type, name=machine.name, quality=quality}, tooltip=tooltip,
+            tags={mod="fp", on_gui_click="select_preference_machine_default", machine_name=machine.name,
+                category_ids=group.category_ids}, mouse_button_filter={"left"}}
+    end
+end
+
+-- The Preferred machines box, one slot row per machine group
+---@param player LuaPlayer
+---@param content_frame LuaGuiElement
+local function add_machines_proto_box(player, content_frame)
+    local groups = machine_groups()
+    if #groups == 0 then return end
+    local modal_elements = lib.globals.modal_elements(player)
+    local preference_box = add_preference_box(content_frame, "default_machines", true)
+
+    local scroll = preference_box.add{type="scroll-pane", direction="vertical", style="fflib_naked_scroll_pane_no_padding"}
+    scroll.style.maximal_height = 320
+    local rows = scroll.add{type="flow", direction="vertical"}
+    rows.style.vertical_spacing = 4
+    modal_elements["machine_rows"] = {}
+    for index, group in ipairs(groups) do
+        local frame = rows.add{type="frame", direction="horizontal", style="fp_frame_light_slots"}
+        local row = frame.add{type="table", column_count=6, style="filter_slot_table"}
+        modal_elements["machine_rows"][index] = row
+        refresh_machine_row(player, row, group)
+    end
+end
+
+-- Click on a Preferred machines slot
+---@param player LuaPlayer
+---@param tags {machine_name: string, category_ids: integer[]}
+local function handle_machine_default_change(player, tags, _)
+    -- Click marks or unmarks the machine in every machine category it works in. Categories without a marked
+    -- machine keep using their normal default. With several marked, new recipes get the one needing the
+    -- fewest buildings, then the least power.
+    -- A machine marked for only some of its recipe types gets marked for all of them first
+    local name = tags.machine_name
+    local categories, marked = {}, true
+    for _, category_id in pairs(tags.category_ids) do
+        if works_in(category_id, name) then
+            table.insert(categories, category_id)
+            local candidates = defaults.get(player, "machines", category_id).candidates
+            if not (candidates and candidates[name]) then marked = false end
+        end
+    end
+
+    for _, category_id in ipairs(categories) do
+        local default = defaults.get(player, "machines", category_id)
+        local set = default.candidates or {}
+        set[name] = (not marked) or nil
+        if next(set) then
+            default.candidates = set
+            default.user_set = true
+            -- Start new recipes on the fastest marked machine
+            local members = storage.prototypes.machines[category_id].members
+            for index = #members, 1, -1 do
+                if set[members[index].name] then default.proto = members[index]; break end
+            end
+        else
+            default.candidates = nil
+        end
+    end
+
+    local modal_elements = lib.globals.modal_elements(player)
+    for index, group in ipairs(machine_groups()) do
+        local row = (modal_elements["machine_rows"] or {})[index]
+        if row and row.valid then refresh_machine_row(player, row, group) end
+    end
+    lib.preferences.refresh_after_change(player, "prototype_default")
+end
+
 ---@alias ProtoPreferenceDataType "pumps" | "silos" | "wagons"
 
 ---@param player LuaPlayer
@@ -313,6 +512,21 @@ local function handle_checkbox_preference_change(player, tags, event)
     elseif preference_name == "per_floor_solver" then
         lib.gui.run_refresh(player, "production_box")
 
+    elseif preference_name == "experimental_graph_view" or preference_name == "depth_shading"
+            or preference_name == "ceil_machine_counts" then
+        lib.gui.run_refresh(player, "production")
+        if preference_name ~= "experimental_graph_view" and lib.globals.ui_state(player).compact_view then
+            lib.gui.run_refresh(player, "compact_factory")
+        end
+
+    elseif lib.preferences.display_preferences[preference_name] then  -- [Factory Planner Tweaks] Display tab
+        lib.gui.run_refresh(player, "all")
+        if lib.globals.ui_state(player).compact_view then lib.gui.run_refresh(player, "compact_factory") end
+
+    elseif preference_name == "auto_default_machines" then
+        -- Turning it on starts fresh: every category picks automatically until set again
+        if event.element.state then defaults.clear_user_set_machines(player) end
+
     elseif preference_name == "calculate_emissions" then
         lib.preferences.refresh_after_change(player, "solver_config")
 
@@ -334,6 +548,15 @@ local function handle_dropdown_preference_change(player, tags, event)
         preferences[tags.name] = lib.preferences.main_dimension_percentages[selected_index]
         lib.preferences.refresh_after_change(player, "main_dimensions")
         lib.gui.open_dialog(player, {dialog="preferences"})
+    elseif tags.name == "dropdown_default_state" then  -- [Factory Planner Tweaks]
+        preferences.dropdown_default_state = lib.preferences.dropdown_default_states[selected_index]
+    elseif tags.name == "tiny_amount_threshold" then  -- [Factory Planner Tweaks]
+        preferences.tiny_amount_threshold = lib.preferences.tiny_amount_thresholds[selected_index]
+        lib.gui.run_refresh(player, "all")
+        if lib.globals.ui_state(player).compact_view then lib.gui.run_refresh(player, "compact_factory") end
+    elseif tags.name == "indent_width" then  -- [Factory Planner Tweaks]
+        preferences.indent_width = lib.preferences.indent_widths[selected_index]
+        lib.gui.run_refresh(player, "production")
     elseif tags.name == "compact_width_percentage" then
         preferences.compact_width_percentage = lib.preferences.compact_width_percentages[selected_index]
         lib.preferences.refresh_after_change(player, "compact_dimensions")
@@ -432,8 +655,26 @@ local function open_preferences_dialog(player, modal_data)
     local preferences = lib.globals.preferences(player)
     local modal_elements = modal_data.modal_elements
 
+    -- [Factory Planner Tweaks] Tabs: General holds Factory Planner's two columns, Build full chain the chain options
+    local tabbed_pane = modal_elements.content_frame.add{type="tabbed-pane"}
+    local function add_tab(caption)
+        local tab = tabbed_pane.add{type="tab", caption=caption}
+        local content = tabbed_pane.add{type="flow", direction="horizontal"}
+        content.style.horizontal_spacing = 12
+        tabbed_pane.add_tab(tab, content)
+        return content
+    end
+    local general_tab = add_tab({"fp.preferences_tab_general"})
+    local chain_tab = add_tab({"fp.preferences_tab_chain"})
+    local display_tab = add_tab({"fp.preferences_tab_display"})
+    local function add_column(parent)
+        local column = parent.add{type="flow", direction="vertical"}
+        column.style.vertically_stretchable = true
+        return column
+    end
+
     -- Left side
-    local left_content_frame = modal_elements.content_frame
+    local left_content_frame = add_column(general_tab)
 
     local general_preference_names = {"show_gui_button", "skip_factory_naming", "attach_factory_products",
         "ignore_barreling_recipes", "ignore_recycling_recipes"}
@@ -445,11 +686,43 @@ local function open_preferences_dialog(player, modal_data)
     local production_preference_names = {"done_column", "line_comment_column"}
     add_checkboxes_box(preferences, left_content_frame, "production", production_preference_names)
 
+    -- [Factory Planner Tweaks] All preferences added by the fork in one box
+    local tweaks_preference_names = {"auto_default_machines", "experimental_graph_view"}
+    add_checkboxes_box(preferences, left_content_frame, "tweaks", tweaks_preference_names)
+
+    -- [Factory Planner Tweaks] Display tab: colours in one column, the production table in the other
+    local display_left, display_right = add_column(display_tab), add_column(display_tab)
+    add_checkboxes_box(preferences, display_left, "tweaks", {"simple_colours", "colourblind_colours",
+        "state_numbers"}, "display_colours")
+    local table_box = add_checkboxes_box(preferences, display_right, "tweaks", {"hide_empty_columns",
+        "collapsed_sum_only", "subfloor_frames", "stacked_subfloors", "depth_shading", "producer_arrow",
+        "spotlight_rows", "ceil_machine_counts", "hide_power_consumption", "factory_list_rate"}, "display_table")
+    local tiny_items, tiny_index = {}, 1  ---@type LocalisedString[], integer
+    for index, threshold in ipairs(lib.preferences.tiny_amount_thresholds) do
+        tiny_items[index] = (threshold == 0) and {"fp.tiny_amount_off"} or {"", threshold, "/s"}
+        if threshold == preferences.tiny_amount_threshold then tiny_index = index end
+    end
+    add_dropdown(table_box, "tiny_amount_threshold", tiny_items, tiny_index)
+    local tweaks_box = table_box
+    local state_items, state_index = {}, 1  ---@type LocalisedString[], integer
+    for index, state in ipairs(lib.preferences.dropdown_default_states) do
+        state_items[index] = {"fp.dropdown_default_state_" .. state}
+        if state == preferences.dropdown_default_state then state_index = index end
+    end
+    add_dropdown(tweaks_box, "dropdown_default_state", state_items, state_index)
+    local indent_items, indent_index = {}, 2  ---@type LocalisedString[], integer
+    for index, width in ipairs(lib.preferences.indent_widths) do
+        indent_items[index] = {"", width, " px"}
+        if width == preferences.indent_width then indent_index = index end
+    end
+    add_dropdown(tweaks_box, "indent_width", indent_items, indent_index)
+
     -- Right side
-    local right_content_frame = modal_elements.secondary_frame
+    local right_content_frame = add_column(general_tab)
     add_views_box(player, right_content_frame, modal_elements)
     right_content_frame.add{type="empty-widget", style="fflib_vertical_pusher"}
     add_belts_proto_box(player, right_content_frame)
+    add_machines_proto_box(player, right_content_frame)  -- [Factory Planner Tweaks]
     right_content_frame.add{type="empty-widget", style="fflib_vertical_pusher"}
 
     local preference_box = add_preference_box(right_content_frame, "box_defaults", true)
@@ -461,6 +734,11 @@ local function open_preferences_dialog(player, modal_data)
     add_default_proto_box(player, default_boxes_table, "silos", nil, "rocket-silo")
     default_boxes_table.add{type="empty-widget", style="fflib_horizontal_pusher"}
     add_default_proto_box(player, default_boxes_table, "wagons", "fluid-wagon", "fluid-wagon")
+
+    -- [Factory Planner Tweaks] Build full chain tab
+    local chain_preference_names = {"chain_ask", "chain_include_raw", "chain_merge_shared", "chain_fewest_buildings",
+        "whole_factory_keep"}
+    add_checkboxes_box(preferences, add_column(chain_tab), "tweaks", chain_preference_names, "chain")
 
     add_export_box(modal_elements)  -- export UI
 end
@@ -474,6 +752,10 @@ listeners.gui = {
         {
             name = "select_preference_table_default",
             handler = handle_table_default_change
+        },
+        {
+            name = "select_preference_machine_default",  -- [Factory Planner Tweaks]
+            handler = handle_machine_default_change
         },
         {
             name = "move_preferences_view",
@@ -552,7 +834,7 @@ listeners.dialog = {
     metadata = function(_)
         return {
             caption = {"fp.preferences"},
-            secondary_frame = true,
+            secondary_frame = false,  -- [Factory Planner Tweaks] both columns sit in the General tab
             reset_handler_name = "reset_preferences"
         }  ---@as ModalDialogSettings
     end,

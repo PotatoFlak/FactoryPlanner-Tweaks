@@ -212,7 +212,7 @@ function integrator.invalidate(integration)
     if not storage.installed_mods then return end
 
     -- An upgrade will collect integrations once our configuration change is handled
-    if storage.installed_mods["factoryplanner"] ~= script.active_mods["factoryplanner"] then
+    if storage.installed_mods[script.mod_name] ~= script.active_mods[script.mod_name] then
         return
     end
 
@@ -240,7 +240,7 @@ end
 
 
 -- Adds vanilla recycling and compacting recipes through the open API
-remote.add_interface("fp-integration-factoryplanner", {
+remote.add_interface("fp-integration-" .. script.mod_name, {
     recycling_recipes = (function()
         local recycling_recipes = {}
         for _, proto in pairs(prototypes.recipe) do

@@ -37,6 +37,16 @@ local function refresh_defaults_buttons(player)
     -- Machine
     local machine_category = machine.proto.combined_category
     local machine_tooltip = defaults.generate_tooltip(player, "machines", machine_category)
+    -- [Factory Planner Tweaks] Show the automatic pick when 'Pick machines by research' decides the default
+    local machine_default = defaults.get(player, "machines", machine_category)
+    if lib.globals.preferences(player).auto_default_machines and not machine_default.user_set then
+        local auto_proto = defaults.get_researched_machine(player, machine.parent--[[@as Line]])
+        if auto_proto then
+            local name_line = {"", "[img=" .. auto_proto.sprite .. "] ", auto_proto.localised_name}
+            machine_tooltip = {"", {"fp.current_default"}, "\n",
+                {"fp.tt_title_with_note", name_line, {"fp.picked_by_research"}}}
+        end
+    end
     local equals_machine = defaults.equals_default(player, "machines", machine, machine_category)
     local equals_all_machines = defaults.equals_all_defaults(player, "machines", machine)
 
@@ -248,6 +258,13 @@ local function open_machine_dialog(player, modal_data)
     modal_data.defaults_refresher = "machine_defaults_refresher"
     module_configurator.add_modules_flow(content_frame, modal_data)
     module_configurator.refresh_modules_flow(player, false)
+
+    -- [Factory Planner Tweaks] Copy to the rows below a subfloor's defining line
+    if lib.tree.lines_below(modal_data.line) then
+        modal_data.modal_elements.apply_below = content_frame.add{type="checkbox", state=false,
+            caption={"fp.apply_below"}, tooltip={"fp.apply_below_tt"}}
+        modal_data.modal_elements.apply_below.style.top_margin = 6
+    end
 end
 
 ---@param player LuaPlayer
@@ -258,6 +275,10 @@ local function close_machine_dialog(player, action)
 
     if action == "submit" then
         machine.module_set:normalize({sort=true})
+        local apply_below = modal_data.modal_elements.apply_below
+        if apply_below and apply_below.valid and apply_below.state then  -- [Factory Planner Tweaks]
+            lib.tree.apply_modules_below(player, line, machine.module_set)
+        end
 
         solver.update(player)
         lib.gui.run_refresh(player, "production")
