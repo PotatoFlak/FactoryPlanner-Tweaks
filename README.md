@@ -8,4 +8,6 @@ If you want to contribute to the original Factory Planner, please join the [Disc
 
 This mod is licensed under [MIT](https://en.wikipedia.org/wiki/Public_domain)
 
-This Fork of Factory Planner is Vibe Coded, Claude (Anothropic) 
+## Notes
+
+This Fork of Factory Planner is Vibe Coded, Claude (Anthropic) 
