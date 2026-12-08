@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.32
+Date: 07. 12. 2026
+  Bugfixes:
+    - [Factory Planner Tweaks] Fluid ingredients whose temperature isn't set (for example water when another mod adds more water temperatures) were hidden by 'Hide amounts below', so the temperature couldn't be chosen. They now always show (found by Lenny1297)
+    - Fixed a crash when the game window gets very small, for example when the display resolution changes (Factory Planner bug; also in the original)
+---------------------------------------------------------------------------------------------------
 Version: 2.1.31
 Date: 02. 12. 2026
   Changes:

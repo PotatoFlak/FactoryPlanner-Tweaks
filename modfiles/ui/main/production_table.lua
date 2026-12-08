@@ -621,7 +621,10 @@ function builders.ingredients(line, parent_flow, metadata)
             local part_amount = target and (ingredient.target_amount or 0) or ingredient:get_remaining_amount()
             if part_amount <= 0 and (target or ingredient.amount ~= 0) then goto skip_ingredient end
             if lib.hides_power(metadata.player, ingredient.proto) then goto skip_ingredient end  -- [Factory Planner Tweaks]
-            if not target and part_amount < metadata.tiny_threshold and not ingredient.proto.special then goto skip_ingredient end  -- [Factory Planner Tweaks]
+            -- [Factory Planner Tweaks] Hide tiny amounts, but never a fluid still waiting for its temperature: until
+            -- it's set, its amount is 0, and this button is the only way to set it
+            if not target and part_amount < metadata.tiny_threshold and not ingredient.proto.special
+                    and not lib.needs_temperature(line, ingredient.proto) then goto skip_ingredient end
 
             local proto = ingredient.proto
             local special = (proto.type == "entity" and proto.special)

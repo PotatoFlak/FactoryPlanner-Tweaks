@@ -94,6 +94,14 @@ function _lib.slot_style(player, meaning)
     return "fflib_slot_button_" .. color
 end
 
+-- [Factory Planner Tweaks] Whether a fluid ingredient of this line still needs its temperature chosen
+---@param line LineObject
+---@param proto FPItemPrototype
+---@return boolean
+function _lib.needs_temperature(line, proto)
+    return proto.type == "fluid" and line.class == "Line" and line.recipe:get_temperature(proto) == nil
+end
+
 -- [Factory Planner Tweaks] Whether this item is power consumption the player chose to hide (display only)
 ---@param player LuaPlayer
 ---@param proto FPItemPrototype

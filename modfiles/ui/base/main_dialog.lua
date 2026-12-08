@@ -5,8 +5,8 @@ main_dialog = {}
 function main_dialog.get_dimensions(player)
     local preferences = lib.globals.preferences(player)
     local scaled_resolution = lib.gui.calculate_scaled_resolution(player)
-    local width = math.floor(scaled_resolution.width * preferences.main_width_percentage / 100)
-    local height = math.floor(scaled_resolution.height * preferences.main_height_percentage / 100)
+    local width = math.max(math.floor(scaled_resolution.width * preferences.main_width_percentage / 100), 0)
+    local height = math.max(math.floor(scaled_resolution.height * preferences.main_height_percentage / 100), 0)
 
     return {width = width, height = height}  ---@as DisplayResolution
 end
@@ -15,7 +15,9 @@ end
 ---@param player LuaPlayer
 ---@return integer
 function main_dialog.get_content_width(player)
-    return main_dialog.get_dimensions(player).width - MAGIC_NUMBERS.list_width - (3 * MAGIC_NUMBERS.frame_spacing)
+    -- [Factory Planner Tweaks] Never below 0: a tiny window (minimising, resolution changes) made this negative
+    return math.max(main_dialog.get_dimensions(player).width - MAGIC_NUMBERS.list_width
+        - (3 * MAGIC_NUMBERS.frame_spacing), 0)
 end
 
 

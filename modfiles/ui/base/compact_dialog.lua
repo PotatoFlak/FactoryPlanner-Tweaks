@@ -290,7 +290,10 @@ local function add_item_flow(line, relevant_line, item_category, metadata)
             if item.proto.special then goto skip_item end
             local part_amount = target and (item.target_amount or 0) or item:get_remaining_amount()
             if part_amount <= 0 and (target or item.amount ~= 0) then goto skip_item end
-            if not target and part_amount < metadata.tiny_threshold then goto skip_item end  -- [Factory Planner Tweaks]
+            if not target and part_amount < metadata.tiny_threshold  -- [Factory Planner Tweaks] see production_table
+                    and not (item_category == "ingredients" and lib.needs_temperature(relevant_line, item.proto)) then
+                goto skip_item
+            end
 
             local proto, type = item.proto, item.proto.type
             local flags = {
@@ -759,7 +762,7 @@ local function build_compact_factory(player)
 
     -- This is necessary to work around scrolling/squashing issues
     local width, _ = get_compact_frame_dimensions(player)
-    flow_navigation.style.width = width - 40
+    flow_navigation.style.width = math.max(width - 40, 0)  -- [Factory Planner Tweaks] never negative
 
     local dropdown_factory = flow_navigation.add{type="drop-down", style="fp_drop-down_slim"}
     dropdown_factory.style.horizontally_squashable = true

@@ -316,7 +316,8 @@ local function resize_recipe_dialog(modal_data)
     added_scroll_pane_height = math.max(added_scroll_pane_height, 42)  -- set minimum when no recipe matches
     local base_scroll_pane_height = (modal_data.temperature) and (64+24)+70 or 64+24
     local desired_scroll_pane_height = base_scroll_pane_height + added_scroll_pane_height
-    local bounded_scroll_pane_height = math.min(desired_scroll_pane_height, modal_data.dialog_maximal_height - 80)
+    local bounded_scroll_pane_height = math.max(math.min(desired_scroll_pane_height,
+        modal_data.dialog_maximal_height - 80), 0)  -- [Factory Planner Tweaks] never negative
     modal_data.modal_elements.content_frame.style.height = bounded_scroll_pane_height
 end
 
