@@ -1,4 +1,13 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.33
+Date: 09. 12. 2026
+  Features:
+    - [Factory Planner Tweaks] The compact view can show the factory's products below its ingredients, on their own toggle (on by default). Byproducts are red
+    - [Factory Planner Tweaks] Factories can be marked as done with a checkbox in the factory list, like recipes. Turn it on with Preferences > Production > Mark factory as done
+    - [Factory Planner Tweaks] Recipes Factory Planner makes up (mining, offshore pumping, boiling, rocket launches, farming) have a small badge in the top left corner, so they don't look like their product (idea from Factory Planner #939)
+  Bugfixes:
+    - Fixed a crash in multiplayer when a player minimises the game window: the title bar could get a negative width. The interface is now never sized below 640x480, whatever resolution a minimised window reports (Factory Planner bug; also in the original; reported by JGAO)
+---------------------------------------------------------------------------------------------------
 Version: 2.1.32
 Date: 07. 12. 2026
   Bugfixes:

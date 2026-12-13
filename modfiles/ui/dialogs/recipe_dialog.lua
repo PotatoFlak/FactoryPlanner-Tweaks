@@ -291,6 +291,7 @@ local function create_recipe_group_box(modal_data, relevant_group)
 
         button_recipe = table_recipes.add{type="sprite-button", tags=button_tags, style=style,
             sprite=recipe_proto.sprite, tooltip=tooltip, mouse_button_filter={"left"}}
+        lib.add_recipe_badge(button_recipe, recipe_proto)  -- [Factory Planner Tweaks]
         if not recipe_proto.custom then button_recipe.elem_tooltip = {type="recipe", name=recipe_name} end
 
         -- Figure out the translated name here so search doesn't have to repeat the work for every character

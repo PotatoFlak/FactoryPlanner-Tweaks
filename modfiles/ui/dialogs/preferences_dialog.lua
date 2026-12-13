@@ -506,7 +506,8 @@ local function handle_checkbox_preference_change(player, tags, event)
     if preference_name == "show_gui_button" then
         lib.preferences.refresh_after_change(player, "mod_gui")
 
-    elseif preference_name == "skip_factory_naming" or preference_name == "attach_factory_products" then
+    elseif preference_name == "skip_factory_naming" or preference_name == "attach_factory_products"
+            or preference_name == "factory_done_column" then  -- [Factory Planner Tweaks] factory_done_column
         lib.gui.run_refresh(player, "factory_list")
 
     elseif preference_name == "per_floor_solver" then
@@ -683,7 +684,7 @@ local function open_preferences_dialog(player, modal_data)
     add_solver_box(preferences, left_content_frame)
     add_dimensions_box(preferences, left_content_frame)
 
-    local production_preference_names = {"done_column", "line_comment_column"}
+    local production_preference_names = {"done_column", "factory_done_column", "line_comment_column"}
     add_checkboxes_box(preferences, left_content_frame, "production", production_preference_names)
 
     -- [Factory Planner Tweaks] All preferences added by the fork in one box

@@ -17,6 +17,7 @@ local FactoryItem = require("backend.data.FactoryItem")
 ---@field tick_of_deletion uint?
 ---@field tick_of_solver_update uint?
 ---@field last_valid_modset ModToVersion?
+---@field done boolean? [Factory Planner Tweaks] marked as done in the factory list; visual only, not exported
 local Factory = Object.methods()
 Factory.__index = Factory
 script.register_metatable("Factory", Factory)

@@ -170,7 +170,9 @@ end
 ---@return DisplayResolution
 function _gui.calculate_scaled_resolution(player)
     local resolution, scale = player.display_resolution, player.display_scale
-    return {width=math.ceil(resolution.width / scale), height=math.ceil(resolution.height / scale)}
+    -- [Factory Planner Tweaks] A minimised window reports a tiny resolution; never size the interface below 640x480
+    return {width=math.max(math.ceil(resolution.width / scale), 640),
+        height=math.max(math.ceil(resolution.height / scale), 480)}
 end
 
 ---@param textfield LuaGuiElement

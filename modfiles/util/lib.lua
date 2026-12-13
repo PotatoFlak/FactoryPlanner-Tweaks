@@ -94,6 +94,44 @@ function _lib.slot_style(player, meaning)
     return "fflib_slot_button_" .. color
 end
 
+-- [Factory Planner Tweaks] Badge for recipes Factory Planner generates (mining, pumping, boiling, launching,
+-- farming), so they don't look like their product. Worked out from the recipe, cached per recipe name.
+local badge_cache = {}  ---@type table<string, string|false>
+---@param proto FPRecipePrototype
+---@return string? sprite
+function _lib.recipe_badge(proto)
+    if not proto.custom or not proto.name then return nil end
+    local cached = badge_cache[proto.name]
+    if cached ~= nil then return cached or nil end
+
+    local name, kind = proto.name, nil
+    if proto.categories and proto.categories["agricultural-tower"] then kind = "agricultural_tower"
+    elseif name:find("^impostor%-launch%-") or name:find("^impostor%-rocket") then kind = "rocket"
+    elseif name:find("^impostor%-boil") then kind = "boiler"
+    elseif name:find("%-pumped$") or name:find("%-tile$") then kind = "offshore_pump"
+    else
+        local entity = prototypes.entity[name:gsub("^impostor%-", "", 1)]
+        if entity and entity.type == "resource" then kind = "mining" end
+    end
+
+    local sprite = kind and ("fp_badge_" .. kind) or nil
+    if sprite and not helpers.is_valid_sprite_path(sprite) then sprite = nil end
+    badge_cache[name] = sprite or false
+    return sprite
+end
+
+-- Puts the recipe's badge, if it has one, into the top left corner of its button
+---@param button LuaGuiElement
+---@param proto FPRecipePrototype
+function _lib.add_recipe_badge(button, proto)
+    local sprite = _lib.recipe_badge(proto)
+    if not sprite then return end
+    local badge = button.add{type="sprite", sprite=sprite, ignored_by_interaction=true}
+    badge.style.size = {14, 14}
+    badge.style.stretch_image_to_widget_size = true
+    badge.style.margin = {-2, 0, 0, -2}
+end
+
 -- [Factory Planner Tweaks] Whether a fluid ingredient of this line still needs its temperature chosen
 ---@param line LineObject
 ---@param proto FPItemPrototype

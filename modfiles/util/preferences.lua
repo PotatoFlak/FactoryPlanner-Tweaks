@@ -17,10 +17,11 @@ _preferences.tweak_defaults = {
     -- Display tab: fewer colours, less noise, clearer grouping (all but the colourblind palette start on)
     simple_colours = true, colourblind_colours = false, state_numbers = true, tiny_amount_threshold = 0.01,
     hide_empty_columns = true, collapsed_sum_only = true, subfloor_frames = true, stacked_subfloors = true,
-    producer_arrow = true, spotlight_rows = true, factory_list_rate = true
+    producer_arrow = true, spotlight_rows = true, factory_list_rate = true,
+    compact_products = true, factory_done_column = false
 }
 -- The preference added last: while a save lacks it, the defaults above haven't been filled in yet
-_preferences.newest_tweak_default = "factory_list_rate"
+_preferences.newest_tweak_default = "factory_done_column"
 _preferences.tiny_amount_thresholds = {0, 0.001, 0.01, 0.1}  -- per second; 0 = show everything
 -- Display tab checkboxes; changing one redraws the whole interface
 _preferences.display_preferences = {simple_colours=true, colourblind_colours=true, state_numbers=true,

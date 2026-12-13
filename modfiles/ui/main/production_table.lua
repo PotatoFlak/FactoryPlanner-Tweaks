@@ -205,6 +205,7 @@ function builders.recipe(line_object, parent_flow, metadata, indent)
         context="production_table", flags=flags}
     local button = parent_flow.add{type="sprite-button", tags = tags, sprite=recipe_proto.sprite, style=style,
         mouse_button_filter={"left-and-right"}, raise_hover_events=true}
+    lib.add_recipe_badge(button, recipe_proto)  -- [Factory Planner Tweaks]
     metadata.tooltips[button.index] = tooltip
 end
 

@@ -174,6 +174,7 @@ local function refresh_factory_list(player)
         local passed_held = false
         local filter = {archived = archived}  ---@type ObjectFilter
         local button_width = 20
+        local show_done = (player_table.preferences.factory_done_column == true)  -- [Factory Planner Tweaks]
 
         for factory in selected_factory.parent:iterator(filter) do
             if factory == held_factory then passed_held = true end
@@ -211,6 +212,21 @@ local function refresh_factory_list(player)
 
                 move_button.style.size = {button_width, 28}
 
+                -- [Factory Planner Tweaks] 'Mark factory as done': a checkbox like the recipe Done column
+                local done_width = 0
+                if show_done then
+                    local done_flow = button_flow.add{type="flow", direction="horizontal"}
+                    done_flow.style.size = {24, 28}
+                    done_flow.style.vertical_align = "center"
+                    done_flow.style.horizontal_align = "center"
+                    ---@class ToggleFactoryDoneTags
+                    ---@field factory_id ObjectID
+                    done_flow.add{type="checkbox", state=(factory.done == true), mouse_button_filter={"left"},
+                        tooltip={"fp.factory_done_tt"},
+                        tags={mod="fp", on_gui_checked_state_changed="toggle_factory_done", factory_id=factory.id}}
+                    done_width = 24
+                end
+
                 local flags = {valid=factory.valid, archived=factory.archived}
                 ---@class ActOnFactoryTags
                 ---@field factory_id ObjectID
@@ -231,7 +247,7 @@ local function refresh_factory_list(player)
                 local factory_button = button_flow.add{type="button", tags=tags, caption=caption, toggled=selected,
                     style="list_box_item", mouse_button_filter={"left-and-right"}, raise_hover_events=true}
                 factory_button.style.padding = {0, 12, 0, 4}
-                factory_button.style.width = MAGIC_NUMBERS.list_width - button_width
+                factory_button.style.width = MAGIC_NUMBERS.list_width - button_width - done_width
                 tooltips.factory_list[factory_button.index] = tooltip
             end
         end
@@ -533,6 +549,16 @@ listeners.gui = {
                 delete = {input="delete"}
             },
             handler = handle_factory_click
+        }
+    },
+    on_gui_checked_state_changed = {
+        {  -- [Factory Planner Tweaks]
+            name = "toggle_factory_done",
+            handler = function(_, tags, event)
+                ---@cast tags ToggleFactoryDoneTags
+                local factory = OBJECT_INDEX[tags.factory_id]  ---@as Factory?
+                if factory then factory.done = event.element.state end
+            end
         }
     },
     on_gui_text_changed = {

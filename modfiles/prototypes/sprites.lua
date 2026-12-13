@@ -54,6 +54,19 @@ add_sprite("expand", nil, 32, 1)
 add_sprite("export", nil, 64, 1)
 
 
+-- [Factory Planner Tweaks] Badges marking generated recipes, taken from the game's own icon files.
+-- Space Age's agricultural tower icon only exists with Space Age; without it those recipes get no badge.
+local function add_badge(name, filename)
+    data:extend{{type = "sprite", name = "fp_badge_" .. name, filename = filename,
+        size = 64, mipmap_count = 4, flags = {"gui-icon"}}}
+end
+add_badge("mining", "__base__/graphics/icons/electric-mining-drill.png")
+add_badge("offshore_pump", "__base__/graphics/icons/offshore-pump.png")
+add_badge("boiler", "__base__/graphics/icons/boiler.png")
+add_badge("rocket", "__base__/graphics/icons/rocket-silo.png")
+if mods["space-age"] then add_badge("agricultural_tower", "__space-age__/graphics/icons/agricultural-tower.png") end
+
+
 -- Base game sprites
 data:extend{{
     type = "sprite", name = "fp_panel",
