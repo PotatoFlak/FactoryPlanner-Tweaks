@@ -2,6 +2,7 @@
 local _lib = {
     flib = require("util.flib"),
     translator = require("util.dictionary"),
+    search = require("util.search"),
     globals = require("util.globals"),
     context = require("util.context"),
     clipboard = require("util.clipboard"),
@@ -66,6 +67,19 @@ function _lib.get_factoriopedia_proto(proto)
 end
 
 
+---@param player LuaPlayer
+---@param proto FPPrototype | FPPackedPrototype
+---@param action string
+function _lib.open_prototype_gui(player, proto, action)
+    local prototype = _lib.get_factoriopedia_proto(proto)
+    if action == "prototype_explorer" then
+        if prototype then player.open_prototype_explorer_gui(prototype--[[@as LuaPrototypeBase]]) end
+    else
+        player.open_factoriopedia_gui(prototype)
+    end
+end
+
+
 ---@param name string
 ---@return boolean
 function _lib.is_special_power_item(name)
@@ -94,8 +108,20 @@ function _lib.slot_style(player, meaning)
     return "fflib_slot_button_" .. color
 end
 
--- [Factory Planner Tweaks] Badge for recipes Factory Planner generates (mining, pumping, boiling, launching,
--- farming), so they don't look like their product. Worked out from the recipe, cached per recipe name.
+-- [Factory Planner Tweaks] Farming recipes: since Factory Planner 2.1.23 each agricultural tower has its own
+-- category, "agricultural-tower-<name>"
+---@param recipe FPRecipePrototype
+---@return boolean
+function _lib.is_farming_recipe(recipe)
+    for category in pairs(recipe.categories or {}) do
+        if category:find("^agricultural%-tower") then return true end
+    end
+    return false
+end
+
+-- [Factory Planner Tweaks] Badge for recipes Factory Planner generates (pumping, boiling, launching, farming),
+-- so they don't look like their product. Mining recipes have Factory Planner's own icon since 2.1.23.
+-- Worked out from the recipe, cached per recipe name.
 local badge_cache = {}  ---@type table<string, string|false>
 ---@param proto FPRecipePrototype
 ---@return string? sprite
@@ -105,14 +131,10 @@ function _lib.recipe_badge(proto)
     if cached ~= nil then return cached or nil end
 
     local name, kind = proto.name, nil
-    if proto.categories and proto.categories["agricultural-tower"] then kind = "agricultural_tower"
+    if _lib.is_farming_recipe(proto) then kind = "agricultural_tower"
     elseif name:find("^impostor%-launch%-") or name:find("^impostor%-rocket") then kind = "rocket"
     elseif name:find("^impostor%-boil") then kind = "boiler"
-    elseif name:find("%-pumped$") or name:find("%-tile$") then kind = "offshore_pump"
-    else
-        local entity = prototypes.entity[name:gsub("^impostor%-", "", 1)]
-        if entity and entity.type == "resource" then kind = "mining" end
-    end
+    elseif name:find("%-pumped$") or name:find("%-tile$") then kind = "offshore_pump" end
 
     local sprite = kind and ("fp_badge_" .. kind) or nil
     if sprite and not helpers.is_valid_sprite_path(sprite) then sprite = nil end

@@ -111,17 +111,34 @@ end
 
 ---@param player LuaPlayer
 ---@param event PlayerEventData
-local function move_held_factory(player, event)
+local function move_factory(player, event)
     if not main_dialog.is_in_focus(player) then return end
-    if lib.globals.main_elements(player).factory_list.search_textfield.text ~= "" then return end
 
-    local factory = lib.gui.held_object(player, "factory_list")  ---@as Factory?
-    if not factory then return end
+    local ui_state = lib.globals.ui_state(player)
+    local list_elements = ui_state.main_elements.factory_list
+    local move_up = (event.input_name == "fp_move_up")
 
-    local direction = (event.input_name == "fp_move_up") and "previous" or "next"
-    factory.parent:shift(factory, direction, 1)
+    if ui_state.held_object_id then  -- shift factory position
+        local held_factory = lib.gui.held_object(player, "factory_list")  ---@as Factory?
+        if not held_factory then return end
+        local direction = (move_up) and "previous" or "next"
+        held_factory.parent:shift(held_factory, direction, 1)
+        lib.gui.run_refresh(player, "factory_list")
+    else  -- change selected factory
+        local selected_row = list_elements.selected_row
+        if not selected_row then return end
 
-    lib.gui.run_refresh(player, "factory_list")
+        local listbox = list_elements.factory_listbox
+        local offset = (move_up) and -1 or 1
+        local adjacent_row = listbox.children[selected_row.get_index_in_parent() + offset]
+        if not adjacent_row then return end
+
+        local adjacent_id = adjacent_row.get_tag("factory_id")  ---@as ObjectID
+        local adjacent_factory = OBJECT_INDEX[adjacent_id]  ---@as Factory
+        lib.context.set(player, adjacent_factory)
+        lib.gui.run_refresh(player, "all")
+        listbox.parent.scroll_to_element(list_elements.selected_row)
+    end
 end
 
 ---@param player LuaPlayer
@@ -166,90 +183,87 @@ local function refresh_factory_list(player)
     local factory_list_elements = main_elements.factory_list
     local listbox = factory_list_elements.factory_listbox
     listbox.clear()
+    factory_list_elements.selected_row = nil
 
     if selected_factory ~= nil then  -- only need to run this if any factory exists
-        local search_term = helpers.multilingual_to_lower(main_elements.factory_list["search_textfield"].text)
         local attach_factory_products = player_table.preferences.attach_factory_products
         local held_factory = lib.gui.held_object(player, "factory_list")  ---@as Factory?
         local passed_held = false
-        local filter = {archived = archived}  ---@type ObjectFilter
-        local button_width = 20
+        local search_term = main_elements.title_bar.search_term
+        local matches = lib.search.factory_matcher(search_term, player_table.search_translations)
         local show_done = (player_table.preferences.factory_done_column == true)  -- [Factory Planner Tweaks]
 
+        local filter = {archived = archived}  ---@type ObjectFilter
         for factory in selected_factory.parent:iterator(filter) do
             if factory == held_factory then passed_held = true end
             local selected = (selected_factory.id == factory.id)
-            local matched = (string.find(helpers.multilingual_to_lower(factory.name), search_term, 1, true) ~= nil)
 
-            if matched or selected then  -- always show selected factory
-                local button_flow = listbox.add{type="flow", direction="horizontal"}
-                button_flow.style.horizontal_spacing = 0
+            local button_flow = listbox.add{type="flow", direction="horizontal", tags={factory_id=factory.id}}
+            button_flow.style.width = MAGIC_NUMBERS.list_width
+            button_flow.style.horizontal_spacing = 0
+            if selected then factory_list_elements.selected_row = button_flow end
 
-                local placeable = (held_factory ~= nil and held_factory ~= factory)
-                local move_button  ---@type LuaGuiElement
+            local placeable = (held_factory ~= nil and held_factory ~= factory)
+            local move_button  ---@type LuaGuiElement
 
-                if placeable then
-                    -- Buttons above the held factory place it above their row, ones below place below
-                    ---@class PlaceFactoryTags
-                    ---@field direction "previous" | "next"
-                    ---@field factory_id ObjectID
-                    local tags = {mod="fp", on_gui_click="place_factory",
-                        direction=(passed_held) and "next" or "previous", factory_id=factory.id}
-                    move_button = button_flow.add{type="sprite-button", tags=tags,
-                        tooltip={"fp.place_object_" .. ((passed_held) and "below" or "above"), {"fp.pl_factory", 1}},
-                        sprite=(passed_held) and "fp_arrow_down" or "fp_arrow_up",
-                        mouse_button_filter={"left"}, style="fp_sprite-button_move"}
-                    move_button.style.padding = 2
-                else
-                    ---@class PickUpFactoryTags
-                    ---@field factory_id ObjectID
-                    local tags = {mod="fp", on_gui_click="pick_up_factory", factory_id=factory.id}
-                    move_button = button_flow.add{type="sprite-button", tags=tags,
-                        tooltip={"fp.pick_up_object", {"fp.pl_factory", 1}}, toggled=(held_factory == factory),
-                        sprite="fp_pick_up", mouse_button_filter={"left"}, style="fp_sprite-button_move"}
-                    move_button.style.padding = 0
-                end
-
-                move_button.style.size = {button_width, 28}
-
-                -- [Factory Planner Tweaks] 'Mark factory as done': a checkbox like the recipe Done column
-                local done_width = 0
-                if show_done then
-                    local done_flow = button_flow.add{type="flow", direction="horizontal"}
-                    done_flow.style.size = {24, 28}
-                    done_flow.style.vertical_align = "center"
-                    done_flow.style.horizontal_align = "center"
-                    ---@class ToggleFactoryDoneTags
-                    ---@field factory_id ObjectID
-                    done_flow.add{type="checkbox", state=(factory.done == true), mouse_button_filter={"left"},
-                        tooltip={"fp.factory_done_tt"},
-                        tags={mod="fp", on_gui_checked_state_changed="toggle_factory_done", factory_id=factory.id}}
-                    done_width = 24
-                end
-
-                local flags = {valid=factory.valid, archived=factory.archived}
-                ---@class ActOnFactoryTags
+            if placeable then
+                -- Buttons above the held factory place it above their row, ones below place below
+                ---@class PlaceFactoryTags
+                ---@field direction "previous" | "next"
                 ---@field factory_id ObjectID
-                ---@field context "factory_list"
-                local tags = {mod="fp", on_gui_click="act_on_factory", factory_id=factory.id,
-                    on_gui_hover="set_tooltip", context="factory_list", flags=flags}
-                local caption, tooltip = factory:tostring(attach_factory_products, false)
-                -- [Factory Planner Tweaks] 'Factory list shows product and rate': the first product and its rate
-                if player_table.preferences.factory_list_rate ~= false and factory.valid then
-                    local product = factory:find({category="product"})
-                    if product and product.amount > 0 then
-                        local timescale = player_table.preferences.timescale
-                        local unit = ({[1]="s", [60]="m", [3600]="h"})[timescale] or "m"
-                        caption = caption .. "   [img=" .. product.proto.sprite .. "] "
-                            .. lib.format.number(product.amount * timescale, 3) .. "/" .. unit
-                    end
-                end
-                local factory_button = button_flow.add{type="button", tags=tags, caption=caption, toggled=selected,
-                    style="list_box_item", mouse_button_filter={"left-and-right"}, raise_hover_events=true}
-                factory_button.style.padding = {0, 12, 0, 4}
-                factory_button.style.width = MAGIC_NUMBERS.list_width - button_width - done_width
-                tooltips.factory_list[factory_button.index] = tooltip
+                local tags = {mod="fp", on_gui_click="place_factory",
+                    direction=(passed_held) and "next" or "previous", factory_id=factory.id}
+                move_button = button_flow.add{type="sprite-button", tags=tags,
+                    tooltip={"fp.place_object_" .. ((passed_held) and "below" or "above"), {"fp.pl_factory", 1}},
+                    sprite=(passed_held) and "fp_arrow_down" or "fp_arrow_up",
+                    mouse_button_filter={"left"}, style="fp_sprite-button_move"}
+                move_button.style.padding = 2
+            else
+                ---@class PickUpFactoryTags
+                ---@field factory_id ObjectID
+                local tags = {mod="fp", on_gui_click="pick_up_factory", factory_id=factory.id}
+                move_button = button_flow.add{type="sprite-button", tags=tags,
+                    tooltip={"fp.pick_up_object", {"fp.pl_factory", 1}}, toggled=(held_factory == factory),
+                    sprite="fp_pick_up", mouse_button_filter={"left"}, style="fp_sprite-button_move"}
+                move_button.style.padding = 0
             end
+
+            move_button.style.size = {20, 28}
+
+            -- [Factory Planner Tweaks] 'Mark factory as done': a checkbox like the recipe Done column
+            if show_done then
+                local done_flow = button_flow.add{type="flow", direction="horizontal"}
+                done_flow.style.size = {24, 28}
+                done_flow.style.vertical_align = "center"
+                done_flow.style.horizontal_align = "center"
+                ---@class ToggleFactoryDoneTags
+                ---@field factory_id ObjectID
+                done_flow.add{type="checkbox", state=(factory.done == true), mouse_button_filter={"left"},
+                    tooltip={"fp.factory_done_tt"},
+                    tags={mod="fp", on_gui_checked_state_changed="toggle_factory_done", factory_id=factory.id}}
+            end
+
+            local flags = {valid=factory.valid, archived=factory.archived}
+            ---@class ActOnFactoryTags
+            ---@field factory_id ObjectID
+            ---@field context "factory_list"
+            local tags = {mod="fp", on_gui_click="act_on_factory", factory_id=factory.id,
+                on_gui_hover="set_tooltip", context="factory_list", flags=flags}
+            local caption, tooltip = factory:tostring(attach_factory_products, false)
+            -- [Factory Planner Tweaks] 'Factory list shows product and rate': the first product and its rate
+            if player_table.preferences.factory_list_rate ~= false and factory.valid then
+                local product = factory:find({category="product"})
+                if product and product.amount > 0 then
+                    local timescale = player_table.preferences.timescale
+                    local unit = ({[1]="s", [60]="m", [3600]="h"})[timescale] or "m"
+                    caption = caption .. "   [img=" .. product.proto.sprite .. "] "
+                        .. lib.format.number(product.amount * timescale, 3) .. "/" .. unit
+                end
+            end
+            local style = matches and matches(factory) and "fp_button_list_search_match" or "fp_button_list"
+            local factory_button = button_flow.add{type="button", tags=tags, caption=caption, toggled=selected,
+                style=style, mouse_button_filter={"left-and-right"}, raise_hover_events=true}
+            tooltips.factory_list[factory_button.index] = tooltip
         end
     end
 
@@ -291,34 +305,6 @@ local function refresh_factory_list(player)
     local delay_in_minutes = math.floor(DELETION_DELAY / 3600)
     factory_list_elements.delete_button.tooltip = (archived)
         and {"fp.action_delete_factory"} or {"fp.action_trash_factory", delay_in_minutes}
-
-    factory_list_elements.search_button.enabled = (factory_exists)
-    if not factory_exists then  -- close a search that has nothing left to filter
-        factory_list_elements.search_button.toggled = false
-        factory_list_elements.search_flow.visible = false
-        factory_list_elements.search_textfield.text = ""
-    end
-end
-
----@param player LuaPlayer
-local function toggle_factory_search(player)
-    -- Guards against the hotkey being used while the search button is disabled
-    if lib.context.get(player, "Factory") == nil then return end
-
-    local factory_list_elements = lib.globals.ui_state(player).main_elements.factory_list
-    local search_flow = factory_list_elements.search_flow
-    local textfield_search = factory_list_elements.search_textfield
-
-    local search_open = not search_flow.visible
-    search_flow.visible = search_open
-    factory_list_elements.search_button.toggled = search_open
-
-    if search_open then
-        textfield_search.focus()
-    elseif textfield_search.text ~= "" then  -- reset the filter when closing
-        textfield_search.text = ""
-        refresh_factory_list(player)
-    end
 end
 
 ---@param player LuaPlayer
@@ -330,12 +316,8 @@ local function build_factory_list(player)
     local frame_vertical = parent_flow.add{type="frame", direction="vertical", style="inside_deep_frame"}
     frame_vertical.style.vertically_stretchable = true
 
-    local toolbar = frame_vertical.add{type="frame", direction="vertical", style="subheader_frame"}
-    toolbar.style.bottom_padding = 3
-    toolbar.style.maximal_height = MAGIC_NUMBERS.subheader_height + 28 + 4
-    local toolbar_flow = toolbar.add{type="flow", direction="vertical", style="packed_vertical_flow"}
-    local subheader = toolbar_flow.add{type="flow", direction="horizontal"}
-    subheader.style.vertical_align = "center"
+    local subheader = frame_vertical.add{type="frame", direction="horizontal", style="subheader_frame"}
+    subheader.style.bottom_padding = 3
     subheader.style.horizontally_stretchable = true
 
     local button_toggle_archive = subheader.add{type="sprite-button", tags={mod="fp", on_gui_click="toggle_archive"},
@@ -373,30 +355,6 @@ local function build_factory_list(player)
     local button_delete = subheader.add{type="sprite-button", tags={mod="fp", on_gui_click="delete_factory"},
         sprite="utility/trash", style="tool_button_red", mouse_button_filter={"left"}}
     main_elements.factory_list["delete_button"] = button_delete
-
-    subheader.add{type="empty-widget", style="fflib_horizontal_pusher"}
-
-    local button_search = subheader.add{type="sprite-button", tags={mod="fp", on_gui_click="toggle_factory_search"},
-        sprite="utility/search_icon", tooltip={"fp.action_search_factories"}, style="tool_button",
-        mouse_button_filter={"left"}}
-    main_elements.factory_list["search_button"] = button_search
-
-
-    local flow_search = toolbar_flow.add{type="flow", direction="horizontal", visible=false}
-    flow_search.style.top_margin = 2
-    flow_search.style.height = 28
-    flow_search.style.vertical_align = "center"
-    flow_search.style.horizontally_stretchable = true
-    main_elements.factory_list["search_flow"] = flow_search
-
-    local label_search = flow_search.add{type="label", caption={"fp.search"}}
-    label_search.style.padding = {0, 4}
-    local textfield_search = flow_search.add{type="textfield", style="search_popup_textfield",
-        tags={mod="fp", on_gui_text_changed="factory_searchfield"}}
-    textfield_search.style.size = {0, 24}
-    textfield_search.style.horizontally_stretchable = true
-    main_elements.factory_list["search_textfield"] = textfield_search
-
 
     -- This is not really a list-box, but it imitates one and allows additional features
     local listbox_factories = frame_vertical.add{type="scroll-pane", style="list_box_under_subheader_scroll_pane"}
@@ -492,10 +450,6 @@ listeners.gui = {
             handler = toggle_archive
         },
         {
-            name = "toggle_factory_search",
-            handler = toggle_factory_search
-        },
-        {
             name = "archive_factory",
             timeout = 10,
             handler = function(player, _, _)
@@ -560,22 +514,13 @@ listeners.gui = {
                 if factory then factory.done = event.element.state end
             end
         }
-    },
-    on_gui_text_changed = {
-        {
-            name = "factory_searchfield",
-            handler = refresh_factory_list
-        }
     }
 }  ---@as GUIListenerDefinition
 
 listeners.player = {
-    fp_move_up = move_held_factory,
-    fp_move_down = move_held_factory,
+    fp_move_up = move_factory,
+    fp_move_down = move_factory,
 
-    fp_focus_searchfield = function(player, _)
-        if main_dialog.is_in_focus(player) then toggle_factory_search(player) end
-    end,
     build_gui_element = function(player, event)
         ---@cast event BuildGUIElementEventData
         if event.trigger == "main_dialog" then
@@ -584,8 +529,12 @@ listeners.player = {
     end,
     refresh_gui_element = function(player, event)
         ---@cast event RefreshGUIElementEventData
-        local triggers = {factory_list=true, all=true}
-        if triggers[event.trigger] then refresh_factory_list(player) end
+        if event.trigger == "factory_list" or event.trigger == "all" then
+            refresh_factory_list(player)
+        elseif event.trigger == "production" or event.trigger == "factory" then
+            local title_bar = lib.globals.main_elements(player).title_bar
+            if title_bar and title_bar.search_term then refresh_factory_list(player) end
+        end
     end
 }
 

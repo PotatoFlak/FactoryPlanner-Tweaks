@@ -1,4 +1,23 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.34
+Date: 13. 12. 2026
+  Features:
+    - Added a mod-wide search field to the title bar (from Factory Planner 2.1.23, #164). [Factory Planner Tweaks] With subfloor dropdowns, a closed subfloor lights up when something inside it matches
+    - Added hover highlighting of same items to the district overview (from Factory Planner, #942)
+    - Added Up and Down arrow key navigation in the factory list (from Factory Planner)
+  Changes:
+    - Brought in Factory Planner 2.1.23. Highlighted items now get an outline instead of turning pink, checked-off recipes in the compact view fade out instead of turning grey, and mining recipes and deposits have Factory Planner's own mining icon
+    - [Factory Planner Tweaks] Recipe badges: mining recipes use Factory Planner's mining icon now, so the Tweaks mining badge is gone. Pumping, boiling, rocket and farming badges stay
+    - Improved compatibility with Maraxsis fishing towers (from Factory Planner, #900)
+    - Bumped the required Factorio version to 2.1.26 (from Factory Planner)
+  Bugfixes:
+    - Fixed stale production rates and machine counts after editing recipes in folded-out subfloors (from Factory Planner, #967)
+    - Fixed a crash when trying to handcraft without being a player (from Factory Planner, #963)
+    - Fixed a crash when adding a generator with no fuel temperature selected (from Factory Planner)
+    - Fixed a crash when clicking a compact dialog item with a library blueprint in hand (from Factory Planner)
+    - Fixed that entity orientation was not preserved when adding a filter (from Factory Planner)
+    - The window size fix now uses Factory Planner's own (#972): the interface is laid out for at least 800x450
+---------------------------------------------------------------------------------------------------
 Version: 2.1.33
 Date: 09. 12. 2026
   Features:

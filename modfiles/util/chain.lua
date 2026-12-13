@@ -131,7 +131,7 @@ end
 ---@return string? reason
 local function plant_grows_at(recipe, location)
     local id = recipe.factoriopedia_id
-    if not (recipe.categories and recipe.categories["agricultural-tower"] and id and id.type == "entity") then return true end
+    if not (lib.is_farming_recipe(recipe) and id and id.type == "entity") then return true end
     local plant = prototypes.entity[id.name]
     if not plant then return true end
 

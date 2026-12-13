@@ -1,7 +1,17 @@
 item_highlights = {}
 
----@alias ItemHighlightGroups table<string, {button: LuaGuiElement, proper_style: string}[]>
----@alias ItemHighlightContext "compact_dialog" | "production_table" | "item_boxes"
+---@type table<ItemHighlightContext, boolean>
+local searchable_contexts = {item_boxes=true, production_table=true, districts_box=true}
+
+---@class ItemHighlightGroup
+---@field type SearchCategory?
+---@field name string?
+---@field collapsed_floor Floor?
+---@field buttons {button: LuaGuiElement, proper_style: string}[]
+---@field matches_search boolean
+
+---@alias ItemHighlightGroups table<string, ItemHighlightGroup>
+---@alias ItemHighlightContext "compact_dialog" | "production_table" | "item_boxes" | "districts_box"
 ---@class ItemHighlightState
 ---@field groups table<ItemHighlightContext, ItemHighlightGroups>
 ---@field rows table<ItemHighlightContext, ItemHighlightRow[]>?
@@ -31,28 +41,41 @@ item_highlights = {}
 ---@return ItemHighlightState
 local function get_state(player, context)
     local ui_state = lib.globals.ui_state(player)
-    local elements = (context == "compact_dialog") and ui_state.compact_elements or ui_state.main_elements
+    local elements = ui_state.main_elements
+    if context == "compact_dialog" then
+        elements = ui_state.compact_elements
+    elseif context == "districts_box" then
+        elements = ui_state.main_elements.districts_box
+    end
     elements.item_highlights = elements.item_highlights or {groups={}}
     return elements.item_highlights
 end
 
+---@param group ItemHighlightGroup
+---@param hovered boolean
+local function update_outline(group, hovered)
+    local suffix = ""
+    if group.matches_search then suffix = "_search_match"
+    elseif hovered then suffix = "_outlined" end
+    for _, data in ipairs(group.buttons) do
+        -- [Factory Planner Tweaks] Partial redraws of the table can destroy buttons
+        if data.button.valid then data.button.style = data.proper_style .. suffix end
+    end
+end
+
 ---@param state ItemHighlightState
 ---@param key string
----@param highlighted boolean
+---@param hovered boolean
 ---@param category string?
-local function set_highlight(state, key, highlighted, category)
+local function set_highlight(state, key, hovered, category)
     for _, groups in pairs(state.groups) do
-        for _, data in ipairs(groups[key] or {}) do
-            if data.button.valid then
-                data.button.style = highlighted and "fflib_slot_button_pink" or data.proper_style
-            end
-        end
+        if groups[key] then update_outline(groups[key], hovered) end
     end
     -- [Factory Planner Tweaks] Rows using or making the item light up; while an ingredient is hovered,
     -- the rows making it get an arrow
     for _, rows in pairs(state.rows or {}) do
         for _, row in ipairs(rows) do
-            local related = highlighted and (row.products[key] or row.ingredients[key])
+            local related = hovered and (row.products[key] or row.ingredients[key])
             if row.spotlight then
                 for index, cell in ipairs(row.cells) do
                     if cell.valid then cell.style = (related) and (row.styles[index] .. "_lit") or row.styles[index] end
@@ -60,7 +83,7 @@ local function set_highlight(state, key, highlighted, category)
             end
             if row.show_arrow and row.arrow and row.arrow.valid then
                 -- The arrow keeps its space while hidden, so showing it doesn't shift the row
-                local show = highlighted and category ~= "products" and row.products[key]
+                local show = hovered and category ~= "products" and row.products[key]
                 row.arrow.sprite = (show) and "fp_play" or ""
             end
         end
@@ -133,21 +156,91 @@ end
 
 ---@param player LuaPlayer
 ---@param button LuaGuiElement
+---@param key string
+---@return ItemHighlightGroup
+---@return ItemHighlightContext context
+local function add_to_group(player, button, key)
+    local context = button.get_tag("context")  ---@as ItemHighlightContext
+    local groups = get_state(player, context).groups[context]
+    groups[key] = groups[key] or {buttons={}, matches_search=false}
+    table.insert(groups[key].buttons, {button=button, proper_style=button.style.name})
+    return groups[key], context
+end
+
+---@param player LuaPlayer
+---@param button LuaGuiElement
+---@param category SearchCategory
+---@param name string
+---@return ItemHighlightContext context
+---@return string key
+function item_highlights.register_button(player, button, category, name)
+    local key = category .. "/" .. name
+    local group, context = add_to_group(player, button, key)
+    group.type, group.name = category, name
+    return context, key
+end
+
+---@param player LuaPlayer
+---@param button LuaGuiElement
+---@param floor Floor
+function item_highlights.register_floor(player, button, floor)
+    -- Subfloors with the same defining recipe can have different contents
+    local group = add_to_group(player, button, "floor/" .. floor.id)
+    group.collapsed_floor = floor
+end
+
+---@param player LuaPlayer
+---@param button LuaGuiElement
 ---@param proto FPItemPrototype | FPFuelPrototype
 ---@param name string?
 function item_highlights.register(player, button, proto, name)
-    local tags = button.tags  ---@as ItemHighlightTags
-    if tags.context ~= "compact_dialog" and not lib.globals.preferences(player).highlight_items then return end
+    local context, key = item_highlights.register_button(player, button, proto.type, name or proto.name)
 
-    local key = proto.type .. "/" .. (name or proto.name)
-    tags.highlight_key = key
-    tags.on_gui_hover = "hover_item"
-    tags.on_gui_leave = "leave_item"
-    button.tags = tags
+    local always_highlight = context == "compact_dialog" or context == "districts_box"
+    if always_highlight or lib.globals.preferences(player).highlight_items then
+        button.set_tag("highlight_key", key)
+        button.set_tag("on_gui_hover", "hover_item")
+        button.set_tag("on_gui_leave", "leave_item")
+    end
+end
 
-    local groups = get_state(player, tags.context).groups[tags.context]
-    groups[key] = groups[key] or {}
-    table.insert(groups[key], {button=button, proper_style=button.style.name})
+---@param groups ItemHighlightGroups
+---@param active_key string?
+---@param matches SearchVisitor?
+local function search_groups(groups, active_key, matches)
+    for key, group in pairs(groups) do
+        local matched = false
+        if matches then
+            if group.collapsed_floor then
+                matched = group.collapsed_floor:visit_searchable(matches)
+            else
+                ---@cast group.type -nil
+                ---@cast group.name -nil
+                matched = matches(group.type, group.name)
+            end
+        end
+        if group.matches_search ~= matched then
+            group.matches_search = matched
+            update_outline(group, key == active_key)
+        end
+    end
+end
+
+---@param player LuaPlayer
+---@param context ItemHighlightContext?
+function item_highlights.apply_search(player, context)
+    local player_table = lib.globals.player_table(player)
+    local search_term = player_table.ui_state.main_elements.title_bar.search_term
+    local translations = player_table.search_translations
+    local matches = search_term and translations and lib.search.matcher(search_term, translations) or nil
+
+    for panel in pairs(searchable_contexts) do
+        if not context or panel == context then
+            local state = get_state(player, panel)
+            local groups = state.groups[panel]
+            if groups then search_groups(groups, state.active_key, matches) end
+        end
+    end
 end
 
 ---@param player LuaPlayer
@@ -161,10 +254,8 @@ function item_highlights.register_line_item(player, button, line, proto, categor
         name = line--[[@as Line]].recipe:get_name_with_temperature(proto)
     end
     item_highlights.register(player, button, proto, name)
-    if button.tags.highlight_key then  -- [Factory Planner Tweaks] products or ingredients, for the producer arrow
-        local tags = button.tags
-        tags.highlight_category = category
-        button.tags = tags
+    if button.get_tag("highlight_key") then  -- [Factory Planner Tweaks] products or ingredients, for the producer arrow
+        button.set_tag("highlight_category", category)
     end
 end
 
@@ -196,7 +287,7 @@ listeners.gui = {
                 ---@cast tags ItemHighlightTags
                 ---@cast event EventData.on_gui_hover
                 handle_hover_change(player, tags, event)
-                main_dialog.set_tooltip(player, event.element)
+                main_dialog.set_tooltip(player, event.element, tags)
             end
         }
     },

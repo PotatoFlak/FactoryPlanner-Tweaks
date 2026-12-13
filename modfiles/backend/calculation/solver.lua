@@ -731,8 +731,8 @@ end
 
 -- ** TOP LEVEL **
 --- Updates the whole factory calculations from top to bottom.
---- Assume only the floor in context and its parents need a cache clear,
---- unless the need for a whole cache clear is specified.
+--- Clears the selected floor and its ancestors, plus its descendants when subfloors are folded out.
+--- A full cache clear can be requested for changes affecting the entire factory.
 ---@param player LuaPlayer
 ---@param factory Factory?
 ---@param flush_cache boolean?
@@ -749,13 +749,15 @@ function solver.update(player, factory, flush_cache)
         factory.tick_of_solver_update = nil
     end
 
+    factory.search_index = nil
+
     -- Clear solver caches
     if flush_cache then
         factory.top_floor:clear_solver_cache("bottom")
     else
-        -- [Factory Planner Tweaks] With subfloor dropdowns, lines on nested floors can be edited from the
-        -- floor in context, so its subfloors need a cache clear as well
-        if lib.globals.preferences(player).fold_out_subfloors then floor:clear_solver_cache("bottom") end
+        if lib.globals.preferences(player).fold_out_subfloors then
+            floor:clear_solver_cache("bottom")
+        end
         floor:clear_solver_cache("top")
     end
 

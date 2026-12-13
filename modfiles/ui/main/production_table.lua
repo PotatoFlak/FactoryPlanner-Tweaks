@@ -207,6 +207,12 @@ function builders.recipe(line_object, parent_flow, metadata, indent)
         mouse_button_filter={"left-and-right"}, raise_hover_events=true}
     lib.add_recipe_badge(button, recipe_proto)  -- [Factory Planner Tweaks]
     metadata.tooltips[button.index] = tooltip
+    -- [Factory Planner Tweaks] A closed subfloor dropdown hides its rows, so search matches inside it light it up
+    if line_object.class == "Floor" and not (metadata.fold_out_subfloors and expanded) then
+        item_highlights.register_floor(metadata.player, button, line_object)
+    else
+        item_highlights.register_button(metadata.player, button, "recipe", recipe_proto.name)
+    end
 end
 
 ---@param parent_flow LuaGuiElement
@@ -234,6 +240,7 @@ local function add_module_flow(parent_flow, module_set, metadata)
             number=module.amount, quality=quality_proto.name, style="fflib_slot_button_default",
             mouse_button_filter={"left-and-right"}, raise_hover_events=true}
         metadata.tooltips[button.index] = tooltip
+        item_highlights.register_button(metadata.player, button, "module", module.proto.name)
     end
 
     if module_set.module_count < module_set.module_limit then
@@ -297,6 +304,7 @@ function builders.machine(line, parent_flow, metadata)
         local button = parent_flow.add{type="sprite-button", tags=tags, sprite=machine_proto.sprite, number=amount,
             quality=quality_proto.name, style=style, mouse_button_filter={"left-and-right"}, raise_hover_events=true}
         metadata.tooltips[button.index] = tooltip
+        item_highlights.register_button(metadata.player, button, "machine", machine_proto.name)
 
         if machine:uses_effects() then
             add_module_flow(parent_flow, machine.module_set, metadata)
@@ -386,6 +394,7 @@ function builders.beacon(line, parent_flow, metadata)
             number=beacon.amount, quality=quality_proto.name, style=style,
             mouse_button_filter={"left-and-right"}, raise_hover_events=true}
         metadata.tooltips[button_beacon.index] = tooltip
+        item_highlights.register_button(metadata.player, button_beacon, "beacon", beacon.proto.name)
 
         add_module_flow(parent_flow, beacon.module_set, metadata)
     end
@@ -1403,6 +1412,7 @@ local function refresh_production_table(player)
     for index, frames in pairs(column_frames) do
         for _, frame in ipairs(frames) do frame.style.width = column_widths[index] end
     end
+    if main_elements.title_bar.search_term then item_highlights.apply_search(player, "production_table") end
 end
 
 

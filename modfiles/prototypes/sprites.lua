@@ -27,6 +27,7 @@ add_sprite("merge_duplicates", nil, 32, 1)  -- [Factory Planner Tweaks]
 add_sprite("split_shared", nil, 32, 1)  -- [Factory Planner Tweaks]
 add_sprite("build_factory", nil, 32, 1)  -- [Factory Planner Tweaks]
 add_sprite("pin", nil, 32, 2)
+add_sprite("preferences", nil, 32, 1)
 add_sprite("silo_rocket", nil, 120, 1)
 add_sprite("agriculture_square", nil, 120, 1)
 add_sprite("electric_power", nil, 120, 1)
@@ -60,7 +61,6 @@ local function add_badge(name, filename)
     data:extend{{type = "sprite", name = "fp_badge_" .. name, filename = filename,
         size = 64, mipmap_count = 4, flags = {"gui-icon"}}}
 end
-add_badge("mining", "__base__/graphics/icons/electric-mining-drill.png")
 add_badge("offshore_pump", "__base__/graphics/icons/offshore-pump.png")
 add_badge("boiler", "__base__/graphics/icons/boiler.png")
 add_badge("rocket", "__base__/graphics/icons/rocket-silo.png")
